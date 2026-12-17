@@ -36,3 +36,15 @@ pub trait Emulador {
     /// Copia a tela visivel como grade de celulas.
     fn ler_grade(&self) -> Result<Grade, ErroEmu>;
 }
+
+/// Capacidade extra, fora da trait [`Emulador`] (que fica com tres funcoes): gerar os bytes
+/// que o daemon manda a quem anexa (decisao 1 do plano da Fase 1).
+pub trait Repintura {
+    /// Bytes que, alimentados num emulador novo do mesmo tamanho, o levam ao mesmo estado de
+    /// tela, cursor e modos, com ate `historico` linhas de rolagem (so na tela primaria).
+    fn repintar(&self, historico: usize) -> Result<Vec<u8>, ErroEmu>;
+
+    /// Bytes do escape incompleto que o parser ainda espera (vazio num limite limpo). Serve para
+    /// refazer a tela depois de reiniciar o daemon com uma cauda cortada no meio de um escape.
+    fn continuacao(&self) -> Result<Vec<u8>, ErroEmu>;
+}
