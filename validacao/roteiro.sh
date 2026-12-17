@@ -25,6 +25,33 @@ for b in hrafn hrafnd hrafn-holder hrafn-gui; do
   fi
 done
 
+# Fase 0 (RF1): emulador e PTY funcionando fora de qualquer janela.
+# O binario fase0 roda um programa num PTY e imprime a grade do emulador como texto.
+F0="$BIN/fase0"
+chmod +x "$F0" 2>/dev/null
+caso_fase0() { # nome, saida esperada, argumentos do fase0
+  local nome="$1" esperado="$2"; shift 2
+  local obtido
+  obtido="$(timeout 20 "$F0" "$@" 2>&1)"
+  if [ "$obtido" = "$esperado" ]; then
+    registrar "$nome" PASSOU "grade impressa confere"
+  else
+    registrar "$nome" FALHOU "esperado '$esperado', obtido '$obtido'"
+  fi
+}
+if [ -f "$F0" ]; then
+  caso_fase0 "fase 0: comando simples vira grade" $'ola\nmundo' -- sh -c "printf 'ola\\r\\nmundo'"
+  caso_fase0 "fase 0: cores nao vazam para o texto" "vermelho ok" -- sh -c "printf '\\033[31mvermelho\\033[0m ok'"
+  caso_fase0 "fase 0: respeita colunas e linhas" "7 33" --colunas 33 --linhas 7 -- sh -c "stty size"
+  prompt="$(timeout 20 "$F0" --silencio-ms 800 -- env PS1='pronto> ' bash --norc --noprofile -i 2>&1)"
+  case "$prompt" in
+    *"pronto>"*) registrar "fase 0: prompt do shell lido da grade" PASSOU "prompt encontrado" ;;
+    *) registrar "fase 0: prompt do shell lido da grade" FALHOU "grade: '$prompt'" ;;
+  esac
+else
+  registrar "fase 0: binario fase0 presente" FALHOU "fase0 ausente no artefato"
+fi
+
 # Fase 1 (RF2): so passam a valer quando o daemon e o attach existirem.
 # Enquanto o binario nao imprimir nada em --version, os casos ficam PENDENTES, nao verdes
 # (o esqueleto sai com 0 para qualquer argumento, entao o codigo de saida nao serve de sinal).
