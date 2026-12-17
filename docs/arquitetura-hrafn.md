@@ -101,7 +101,7 @@ Um protocolo só serve para tudo: cliente com daemon local, CLI com daemon, e da
 
 **Transporte**
 
-- Local: Unix socket em `$XDG_RUNTIME_DIR/hrafn/hrafnd.sock` no Linux e macOS, named pipe no Windows.
+- Local: Unix socket em `$XDG_RUNTIME_DIR/hrafn/hrafnd.sock` no Linux e macOS (sem essa variável, `$TMPDIR/hrafn-<uid>`; ver `protocolo-v0.md`), named pipe no Windows.
 - `hrafn connect` liga stdin e stdout ao socket local. Para alcançar outra máquina, o `hrafnd` local roda `ssh outra-maquina hrafn connect` e fala o protocolo pelo stdio desse processo.
 - Remoto: só SSH, como no Rex. O `ssh` usa suas chaves, o `~/.ssh/config` e o ssh-agent, e quem entra é decidido pelo login SSH. Entre redes diferentes, como casa e trabalho, as máquinas ficam no seu Tailscale e o SSH passa por ele. O Hrafn não tem código de Tailscale.
 
@@ -119,7 +119,7 @@ O cliente manda `hello { versao_proto, nome_cliente, recursos }`. O daemon respo
 | Grupo | Métodos |
 | --- | --- |
 | Terminais | `terminal.run`, `terminal.ls`, `terminal.kill`, `terminal.resize`, `terminal.send`, `terminal.read` |
-| Anexar | `terminal.attach { desde }` (devolve os bytes depois de `desde`, ou um snapshot, e o canal), `terminal.detach`, `canal.credito` |
+| Anexar | `terminal.attach { desde }` (devolve os bytes depois de `desde`, ou um snapshot, e o canal), `terminal.detach`; o crédito é o quadro `CREDIT`, não um método |
 | Layout | `sessao.ls`, `sessao.criar`, `aba.criar`, `painel.dividir`, `painel.fechar`, `painel.mover`, todos com `versao` |
 | Eventos | `eventos.assinar { desde }` e os eventos `layout.mudou`, `terminal.saiu`, `terminal.titulo`, `terminal.cwd`, `agente.status`, `pane.attention` e `pane.attention_cleared` |
 | Atenção (Fase 2) | `pane.attention.limpar { painel }` (o cliente chama quando o painel recebe foco) e os eventos `pane.attention` (o estado mudou, com título e texto da notificação quando houver) e `pane.attention_cleared`. Opcionais e compatíveis, entregues pela assinatura numerada |
