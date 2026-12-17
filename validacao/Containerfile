@@ -1,0 +1,10 @@
+# Ambiente do client agent: sem codigo-fonte, sem toolchain Rust, so o necessario para
+# executar o binario do CI e o roteiro. Nada do repositorio e copiado para a imagem.
+FROM registry.fedoraproject.org/fedora-minimal:latest
+
+RUN microdnf install -y --setopt=install_weak_deps=0 bash coreutils procps-ng \
+    && microdnf clean all
+
+RUN useradd --create-home cliente
+USER cliente
+WORKDIR /home/cliente
