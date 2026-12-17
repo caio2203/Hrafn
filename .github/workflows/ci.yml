@@ -12,8 +12,8 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Zig 0.17.1 e necessario no Linux porque hrafn-emu depende de ghostty-vt (RNF2).
-# No macOS o ghostty-vt-sys usa a biblioteca pre-compilada, sem Zig.
+# Zig 0.16.0 e necessario em todos os sistemas: hrafn-emu depende de ghostty-vt, que compila o
+# libghostty-vt vendorizado (vendor/libghostty-vt) com Zig. Ver docs/ligacao-ghostty.md.
 # Windows entra na Fase 1 (matriz de sistemas).
 # macOS: so build e teste no runner da GitHub, sem promessa de suporte (GOAL.md, RNF4).
 
@@ -29,7 +29,7 @@ jobs:
           components: rustfmt, clippy
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.17.1
+          version: 0.16.0
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -55,6 +55,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --workspace
       - run: cargo test --workspace
@@ -69,7 +72,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.17.1
+          version: 0.16.0
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --workspace
       - uses: actions/upload-artifact@v7

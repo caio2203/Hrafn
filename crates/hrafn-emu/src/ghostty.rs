@@ -1,12 +1,11 @@
-//! Implementacao de [`Emulador`] sobre a crate `ghostty-vt`.
+//! Implementacao de [`Emulador`] sobre a ligacao `ghostty-vt` (vendorizada, adaptada do herdr).
 
 use crate::{Celula, Emulador, ErroEmu, Grade};
-use ghostty_vt::screen::CellWide;
-use ghostty_vt::terminal::{Point, PointCoordinate};
-use ghostty_vt::{Terminal, TerminalOptions};
+use ghostty_vt::{CellWide, Terminal};
+use std::sync::{Arc, Mutex};
 
-/// Maximo de pontos de codigo lidos por celula (grafema com marcas combinantes).
-const MAX_GRAFEMA: usize = 32;
+/// Tamanho maximo do historico de rolagem, em bytes.
+const MAX_ROLAGEM_BYTES: usize = 10_000_000;
 
 /// Teto de bytes de respostas pendentes (respostas alem disso sao descartadas).
 const MAX_RESPOSTAS_BYTES: usize = 64 * 1024;
@@ -15,26 +14,51 @@ fn erro<E: std::fmt::Debug>(e: E) -> ErroEmu {
     ErroEmu(format!("{e:?}"))
 }
 
-/// Emulador baseado no `ghostty-vt`. Nao e `Send`: crie e use na mesma thread.
-#[derive(Debug)]
+/// Fila de respostas que o emulador quer devolver ao programa, limitada em bytes.
+#[derive(Default)]
+struct FilaRespostas {
+    itens: Vec<Vec<u8>>,
+    bytes: usize,
+}
+
+/// Emulador baseado no `ghostty-vt`. A ligacao e `Send`, mas cada instancia deve ser usada por
+/// uma thread de cada vez (o `libghostty-vt` nao e thread-safe por dentro).
 pub struct GhosttyEmu {
     terminal: Terminal,
-    /// Bytes que o emulador quer devolver ao programa (respostas a consultas como DA).
-    respostas: Vec<Vec<u8>>,
+    respostas: Arc<Mutex<FilaRespostas>>,
+}
+
+impl std::fmt::Debug for GhosttyEmu {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GhosttyEmu").finish_non_exhaustive()
+    }
 }
 
 impl GhosttyEmu {
     /// Cria um emulador com o tamanho dado. Colunas e linhas devem ser maiores que zero.
     pub fn novo(colunas: u16, linhas: u16) -> Result<Self, ErroEmu> {
-        let terminal = Terminal::new(TerminalOptions {
-            cols: colunas,
-            rows: linhas,
-            ..TerminalOptions::default()
-        })
-        .map_err(erro)?;
+        if colunas == 0 || linhas == 0 {
+            return Err(ErroEmu(
+                "colunas e linhas devem ser maiores que zero".into(),
+            ));
+        }
+        let mut terminal = Terminal::new(colunas, linhas, MAX_ROLAGEM_BYTES).map_err(erro)?;
+        let respostas = Arc::new(Mutex::new(FilaRespostas::default()));
+        let fila = Arc::clone(&respostas);
+        terminal
+            .set_write_pty_callback(move |bytes: &[u8]| {
+                // Fila limitada: quem nunca drena (so usa a trait) nao enche a memoria.
+                if let Ok(mut f) = fila.lock() {
+                    if f.bytes + bytes.len() <= MAX_RESPOSTAS_BYTES {
+                        f.bytes += bytes.len();
+                        f.itens.push(bytes.to_vec());
+                    }
+                }
+            })
+            .map_err(erro)?;
         Ok(Self {
             terminal,
-            respostas: Vec::new(),
+            respostas,
         })
     }
 
@@ -44,25 +68,27 @@ impl GhosttyEmu {
     /// emulador a um PTY real precisa escreve-los, senao programas que consultam o terminal
     /// podem travar esperando a resposta.
     pub fn respostas_pendentes(&mut self) -> Vec<Vec<u8>> {
-        std::mem::take(&mut self.respostas)
+        match self.respostas.lock() {
+            Ok(mut f) => {
+                f.bytes = 0;
+                std::mem::take(&mut f.itens)
+            }
+            Err(_) => Vec::new(),
+        }
     }
 }
 
 impl Emulador for GhosttyEmu {
     fn alimentar(&mut self, bytes: &[u8]) {
-        self.terminal.vt_write(bytes);
-        for evento in self.terminal.events() {
-            if let ghostty_vt::Event::PtyWrite(resposta) = evento {
-                // Fila limitada: quem nunca drena (so usa a trait) nao enche a memoria.
-                let usado: usize = self.respostas.iter().map(Vec::len).sum();
-                if usado + resposta.len() <= MAX_RESPOSTAS_BYTES {
-                    self.respostas.push(resposta);
-                }
-            }
-        }
+        self.terminal.write(bytes);
     }
 
     fn redimensionar(&mut self, colunas: u16, linhas: u16) -> Result<(), ErroEmu> {
+        if colunas == 0 || linhas == 0 {
+            return Err(ErroEmu(
+                "colunas e linhas devem ser maiores que zero".into(),
+            ));
+        }
         // Tamanho de celula em pixels desconhecido na Fase 0.
         self.terminal.resize(colunas, linhas, 0, 0).map_err(erro)
     }
@@ -70,22 +96,23 @@ impl Emulador for GhosttyEmu {
     fn ler_grade(&self) -> Result<Grade, ErroEmu> {
         let colunas = self.terminal.cols().map_err(erro)?;
         let linhas = self.terminal.rows().map_err(erro)?;
+        // A tela ativa e o fim da tela total (historico + tela ativa).
+        let total = self.terminal.total_rows().map_err(erro)?;
+        let inicio = total.saturating_sub(usize::from(linhas));
         let mut celulas = Vec::with_capacity(usize::from(colunas) * usize::from(linhas));
-        let mut buf = ['\0'; MAX_GRAFEMA];
-        for y in 0..linhas {
-            for x in 0..colunas {
-                let ponto = Point::Active(PointCoordinate { x, y: u32::from(y) });
-                let ref_celula = self.terminal.grid_ref(ponto).map_err(erro)?;
-                let n = ref_celula.graphemes(&mut buf).map_err(erro)?;
-                let espacadora = matches!(
-                    ref_celula.cell().map_err(erro)?.wide().map_err(erro)?,
-                    CellWide::SpacerTail | CellWide::SpacerHead
-                );
-                celulas.push(Celula {
-                    texto: buf[..n].iter().collect(),
-                    espacadora,
-                });
-            }
+        for y in 0..usize::from(linhas) {
+            let linha = u32::try_from(inicio + y).map_err(erro)?;
+            let antes = celulas.len();
+            self.terminal
+                .for_each_screen_row_cell(linha, |largura, pontos| {
+                    celulas.push(Celula {
+                        texto: pontos.iter().filter_map(|&p| char::from_u32(p)).collect(),
+                        espacadora: matches!(largura, CellWide::SpacerTail | CellWide::SpacerHead),
+                    });
+                })
+                .map_err(erro)?;
+            // Uma linha ausente do historico vem vazia: completa com celulas vazias.
+            celulas.resize(antes + usize::from(colunas), Celula::default());
         }
         let cursor = (
             self.terminal.cursor_x().map_err(erro)?,
@@ -176,6 +203,19 @@ mod testes {
         assert!(!respostas.is_empty(), "esperava resposta a DA1");
         assert!(respostas[0].starts_with(b"\x1b["));
         assert!(e.respostas_pendentes().is_empty(), "fila deve esvaziar");
+    }
+
+    #[test]
+    fn tbc_sem_parametro_limpa_a_tabulacao_atual() {
+        // Regressao: o libghostty-vt vendorizado ignorava `CSI g` sem parametro (patch
+        // hrafn-0001). Pela especificacao VT vale 0: limpa a tabulacao na coluna do cursor.
+        let mut e = emu(40, 2);
+        e.alimentar(b"abcdefgh\x1b[g\x1b[1G\t");
+        assert_eq!(e.ler_grade().unwrap().cursor, (16, 0));
+        // Controle: com o parametro explicito o resultado e o mesmo.
+        let mut e2 = emu(40, 2);
+        e2.alimentar(b"abcdefgh\x1b[0g\x1b[1G\t");
+        assert_eq!(e2.ler_grade().unwrap().cursor, (16, 0));
     }
 
     #[test]

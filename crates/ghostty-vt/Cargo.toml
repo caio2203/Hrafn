@@ -1,0 +1,20 @@
+[package]
+name = "ghostty-vt"
+version = "0.0.0"
+edition = "2021"
+description = "Herdr's binding to its vendored libghostty-vt"
+license = "Apache-2.0"
+repository = "https://github.com/herdrdev/herdr"
+publish = false
+
+[dependencies]
+base64 = "0.22.1"
+libc = "0.2"
+png = "0.17"
+tracing = "0.1.44"
+
+# Codigo adaptado do herdr (Apache-2.0), mantido o mais proximo possivel do original para
+# facilitar atualizacoes. So estes lints de estilo sao relaxados; o resto segue o workspace.
+[lints.clippy]
+chunks_exact_to_as_chunks = "allow"
+too_many_arguments = "allow"

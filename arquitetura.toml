@@ -11,4 +11,6 @@ hrafn-holder  = []
 hrafn-client  = ["hrafn-lua", "hrafn-proto", "hrafn-emu"]
 hrafn-lua     = []
 hrafn-proto   = []
-hrafn-emu     = []
+hrafn-emu     = ["ghostty-vt"]
+# Ligacao com o libghostty-vt (vendorizada, adaptada do herdr). Nada depende dela fora do hrafn-emu.
+ghostty-vt    = []

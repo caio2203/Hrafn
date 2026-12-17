@@ -15,7 +15,7 @@ Rascunho derivado de `docs/plano-hrafn.md` e `docs/arquitetura-hrafn.md`. Itens 
 ## Requisitos não funcionais
 
 - RNF1: emulador atrás de uma trait (bytes, redimensionar, ler grade), trocável sem mexer no protocolo.
-- RNF2: versões fixas de `ghostty-vt` e `portable-pty`; build no Linux exige Zig 0.17 no PATH.
+- RNF2: versões fixas de `portable-pty` e do `libghostty-vt` (vendorizado em `vendor/libghostty-vt`, com patches documentados, ver `docs/ligacao-ghostty.md`); build em todos os sistemas exige Zig 0.16.0 no PATH ou na variável `ZIG`.
 - RNF3: buffer de 1 MB por painel; snapshot quando N já saiu do buffer.
 - RNF4: Linux e Windows testados desde a Fase 1; macOS fora do v0.1.0 (decidido em 16/12: sem Mac para testes). Depois do CI rodar no GitHub, entra um job macOS só de build e teste no runner da GitHub, sem promessa de suporte e sem teste interativo; suporte real só com máquina Apple para testar.
 - RNF5: código copiado do herdr mantém a licença Apache 2.0 e o aviso de origem.
