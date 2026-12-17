@@ -24,5 +24,5 @@ Requisitos: `gh` autenticado e `podman`. O relatorio vai para `validacao/relator
   (attach, reatar com a tela restaurada, reiniciar o daemon sem matar o shell) estao PENDENTES
   e passam a FALHOU assim que `hrafn --version` imprimir algo, para forcar a escrita dos testes.
 - O roteiro e escrito por quem desenvolve; a independencia vem de rodar isolado sobre o
-  artefato do CI. Quando houver interface para explorar (Fase 2), a opcao e trocar o roteiro por
-  um agente com LLM no mesmo container, o que exige chave de API configurada pelo dono do projeto.
+  artefato do CI. Quando houver interface para explorar (Fase 2), a opcao e acrescentar
+  exploracao automatizada no mesmo container, o que pode exigir credenciais do dono do projeto.
