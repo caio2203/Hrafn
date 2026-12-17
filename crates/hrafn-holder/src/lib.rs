@@ -1,8 +1,15 @@
 //! Biblioteca do holder: dono dos PTYs.
 //!
 //! Na Fase 0 so envolve o `portable-pty`: abrir um shell (ou comando), ler a saida, escrever
-//! a entrada, redimensionar e esperar o fim. O processo holder separado, que sobrevive ao
-//! daemon, vem na Fase 1.
+//! a entrada, redimensionar e esperar o fim. Na Fase 1 a crate ganhou o processo holder
+//! separado, que sobrevive ao daemon: [`proto`] (protocolo), [`servidor`] (estado, cauda e
+//! conexao) e [`destacar`] (subir o processo destacado).
+
+#[cfg(unix)]
+pub mod destacar;
+pub mod proto;
+#[cfg(unix)]
+pub mod servidor;
 
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use std::fmt;
@@ -36,6 +43,9 @@ fn tamanho(colunas: u16, linhas: u16) -> PtySize {
     }
 }
 
+/// Como o programa terminou: `(codigo, sinal)`; com sinal, o codigo e `None`.
+pub type SaidaPty = (Option<i32>, Option<String>);
+
 /// Um programa rodando dentro de um PTY. Ao soltar o `Pty`, o programa e encerrado.
 pub struct Pty {
     master: Box<dyn MasterPty + Send>,
@@ -63,6 +73,18 @@ impl Pty {
     /// Abre um PTY e roda `comando` (programa e argumentos). Com `None` ou lista vazia,
     /// roda o shell padrao do usuario.
     pub fn abrir(comando: Option<&[String]>, colunas: u16, linhas: u16) -> Result<Self, ErroPty> {
+        Self::abrir_em(comando, None, &[], colunas, linhas)
+    }
+
+    /// Como [`Pty::abrir`], com diretorio de trabalho e variaveis de ambiente extras.
+    /// Sem `cwd`, o programa herda o diretorio atual.
+    pub fn abrir_em(
+        comando: Option<&[String]>,
+        cwd: Option<&std::path::Path>,
+        env: &[(String, String)],
+        colunas: u16,
+        linhas: u16,
+    ) -> Result<Self, ErroPty> {
         let par = native_pty_system()
             .openpty(tamanho(colunas, linhas))
             .map_err(erro)?;
@@ -76,8 +98,13 @@ impl Pty {
         };
         cmd.env("TERM", TERM);
         // O portable-pty usa o diretorio home por padrao; o programa herda o diretorio atual.
-        if let Ok(dir) = std::env::current_dir() {
+        if let Some(dir) = cwd {
             cmd.cwd(dir);
+        } else if let Ok(dir) = std::env::current_dir() {
+            cmd.cwd(dir);
+        }
+        for (k, v) in env {
+            cmd.env(k, v);
         }
         let filho = par.slave.spawn_command(cmd).map_err(erro)?;
         // O lado slave precisa fechar aqui; senao o leitor nunca recebe fim de arquivo.
@@ -118,7 +145,49 @@ impl Pty {
         Ok(status.exit_code())
     }
 
-    /// Encerra o programa a forca.
+    /// Consulta sem bloquear: `Some((codigo, sinal))` se o programa ja terminou. Com sinal, o
+    /// codigo e `None`.
+    pub fn tentar_esperar(&mut self) -> Result<Option<SaidaPty>, ErroPty> {
+        Ok(self
+            .filho
+            .try_wait()
+            .map_err(erro)?
+            .map(|s| match s.signal() {
+                Some(sinal) => (None, Some(sinal.to_string())),
+                None => (Some(s.exit_code() as i32), None),
+            }))
+    }
+
+    /// Grupo de processos em primeiro plano do terminal (`tcgetpgrp` no portable-pty).
+    pub fn grupo_foreground(&self) -> Option<i32> {
+        self.master.process_group_leader()
+    }
+
+    /// Manda `sinal` ao grupo do programa (o portable-pty o torna lider de sessao e de grupo,
+    /// entao o pid vale como pgid). Se o grupo nao existe, tenta so o processo.
+    #[cfg(unix)]
+    pub fn sinalizar(&self, sinal: i32) -> Result<(), ErroPty> {
+        let Some(pid) = self.filho.process_id() else {
+            return Ok(());
+        };
+        let pid = pid as i32;
+        // SAFETY: kill so envia um sinal; os argumentos sao inteiros validos.
+        if unsafe { libc::kill(-pid, sinal) } == 0 {
+            return Ok(());
+        }
+        if unsafe { libc::kill(pid, sinal) } == 0 {
+            return Ok(());
+        }
+        let e = io::Error::last_os_error();
+        if e.raw_os_error() == Some(libc::ESRCH) {
+            // Ja terminou: nada a fazer.
+            return Ok(());
+        }
+        Err(erro(e))
+    }
+
+    /// Encerra o programa a forca (no Unix o portable-pty manda SIGHUP, nao SIGKILL: um
+    /// programa que ignora SIGHUP continua vivo; use [`Pty::sinalizar`] com 9 para garantir).
     pub fn matar(&mut self) -> Result<(), ErroPty> {
         self.filho.kill().map_err(erro)
     }
