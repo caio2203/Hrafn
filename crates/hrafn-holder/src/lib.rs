@@ -67,6 +67,10 @@ impl Pty {
             _ => CommandBuilder::new_default_prog(),
         };
         cmd.env("TERM", TERM);
+        // O portable-pty usa o diretorio home por padrao; o programa herda o diretorio atual.
+        if let Ok(dir) = std::env::current_dir() {
+            cmd.cwd(dir);
+        }
         let filho = par.slave.spawn_command(cmd).map_err(erro)?;
         // O lado slave precisa fechar aqui; senao o leitor nunca recebe fim de arquivo.
         drop(par.slave);
@@ -236,6 +240,15 @@ mod testes {
         let mut pty = Pty::abrir(Some(&cmd(&["sleep", "30"])), 80, 24).unwrap();
         pty.matar().unwrap();
         assert_ne!(pty.esperar().unwrap(), 0);
+    }
+
+    #[test]
+    fn programa_herda_o_diretorio_atual() {
+        let mut pty = Pty::abrir(Some(&cmd(&["pwd"])), 200, 24).unwrap();
+        let saida = ler_tudo(pty.leitor().unwrap());
+        let esperado = std::env::current_dir().unwrap();
+        assert_eq!(saida.trim(), esperado.to_str().unwrap());
+        pty.esperar().unwrap();
     }
 
     #[test]
