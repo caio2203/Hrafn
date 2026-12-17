@@ -400,3 +400,43 @@ fn consulta_do_terminal_nao_e_respondida_pelo_daemon() {
         "o daemon respondeu a consulta: {tela}"
     );
 }
+
+#[test]
+fn diretorio_de_outro_dono_e_recusado() {
+    use std::os::unix::fs::MetadataExt;
+    // Sem privilegio nao da para criar um diretorio de outro uid: procura um que ja exista,
+    // com modo 0700 (para a checagem de dono ser a unica a falhar). Sem candidato, nao testa.
+    // SAFETY: getuid nao tem pre-condicoes.
+    let eu = unsafe { libc::getuid() };
+    let candidato = [
+        "/var/lib/private",
+        "/root",
+        "/var/lib/polkit-1",
+        "/var/cache/private",
+    ]
+    .into_iter()
+    .find(|p| {
+        std::fs::symlink_metadata(p)
+            .map(|m| m.is_dir() && m.uid() != eu && m.mode() & 0o077 == 0)
+            .unwrap_or(false)
+    });
+    let Some(dir) = candidato else {
+        eprintln!("nenhum diretorio 0700 de outro dono para testar; ignorado");
+        return;
+    };
+    let amb = Ambiente::novo();
+    let mut d = std::process::Command::new(BIN_HRAFND)
+        .arg("--dir")
+        .arg(dir)
+        .env("HRAFN_HOLDER", holder_exe())
+        .stderr(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let st = d.wait().unwrap();
+    let mut msg = String::new();
+    d.stderr.take().unwrap().read_to_string(&mut msg).unwrap();
+    drop(amb);
+    assert!(!st.success());
+    assert!(msg.contains("pertence ao uid"), "stderr: {msg}");
+}
