@@ -4,9 +4,9 @@ Dec 16, 2026 · @Caio Gonçalves Vieira
 
 ## Resumo
 
-O Hrafn é um **terminal workspace**: um multiplexador de terminais para várias máquinas, no estilo do tmux, com um app de desktop nativo e um TUI. Cada máquina roda um daemon, o `hrafnd`, que mantém os terminais vivos. O daemon da sua máquina também guarda as sessões, então uma mesma aba pode juntar painéis locais e remotos.
+O Hrafn é um **terminal workspace**: um multiplexador de terminais para várias máquinas, no estilo do tmux, com um app de desktop nativo como único cliente com interface. Cada máquina roda um daemon, o `hrafnd`, que mantém os terminais vivos. O daemon da sua máquina também guarda as sessões, então uma mesma aba pode juntar painéis locais e remotos.
 
-Os clientes são o GUI em GPUI, o TUI em ratatui, a CLI e os scripts Lua. Eles só falam com o daemon local, e todos usam o mesmo protocolo. As decisões vêm do [Plano do terminal](plano-hrafn.md). Onde uma decisão ainda está em aberto, a seção diz qual caminho este documento assumiu.
+O cliente com interface é o GUI em GPUI (não há TUI, decisão 10 do plano). Também falam o protocolo a CLI (comandos não interativos e um `attach` simples que só repassa bytes, para depuração), os scripts Lua e um cliente de teste sem interface, que valida o daemon sem o GUI. Eles só falam com o daemon local, e todos usam o mesmo protocolo. As decisões vêm do [Plano do terminal](plano-hrafn.md). Onde uma decisão ainda está em aberto, a seção diz qual caminho este documento assumiu.
 
 ## Princípios e glossário
 
@@ -31,7 +31,7 @@ Sete regras guiam as escolhas abaixo. Quando uma proposta nova quebrar uma delas
 | Aba | Um conjunto de painéis divididos (splits). |
 | Grupo | Uma pasta de abas na lateral. |
 | Sessão | O nível mais alto: abas e grupos de um contexto, como um projeto. |
-| Cliente | Quem fala o protocolo: GUI, TUI, CLI ou script Lua. |
+| Cliente | Quem fala o protocolo: GUI, CLI, cliente de teste ou script Lua. |
 | Snapshot | A tela atual do terminal mais o histórico recente, mandados ao anexar. |
 | Crédito | Quantos bytes o cliente aceita receber antes de pedir mais. |
 
@@ -43,20 +43,20 @@ O Hrafn tem quatro camadas. Cada uma tem um trabalho só, e nenhuma repete o tra
 
 - **Runtime (toda máquina):** abre e fecha terminais, lê os PTYs, mantém a grade headless para gerar snapshots. Não sabe nada de layout.
 - **Sessões (só no daemon da sua máquina):** guarda sessões, grupos, abas e painéis. Cada painel aponta para `maquina/terminal`, então pode ser local ou remoto.
-- **`hrafn-client` (crate comum):** espelho do modelo, emulador, comandos, atalhos e Lua. Usado pelo GUI e pelo TUI.
-- **GUI e TUI:** só desenham o que o `hrafn-client` entrega.
+- **`hrafn-client` (crate comum):** espelho do modelo, emulador, comandos, atalhos e Lua. Usado pelo GUI, pela CLI e pelo cliente de teste.
+- **GUI:** só desenha o que o `hrafn-client` entrega. A CLI e o cliente de teste não emulam nem desenham.
 
 Runtime e sessões rodam no mesmo processo, o `hrafnd`. Numa máquina onde você nunca abre um cliente, a parte de sessões fica parada. O `hrafn-holder` é um processo à parte, para que o `hrafnd` possa reiniciar sem matar os shells.
 
 ## Crates e dependências
 
-Um workspace Cargo com quatro binários e quatro bibliotecas. A regra é que o GPUI só aparece em `hrafn-gui`, o ratatui só em `hrafn`, e o Zig só entra pelo `hrafn-emu`.
+Um workspace Cargo com quatro binários e quatro bibliotecas. A regra é que o GPUI só aparece em `hrafn-gui`, e o Zig só entra pelo `hrafn-emu`.
 
-*Diagram: Grafo de crates. Binários hrafn e hrafn-gui dependem de hrafn-client, que depende de hrafn-lua, hrafn-proto e hrafn-emu. O binário hrafnd depende de hrafn-proto e hrafn-emu e inicia o hrafn-holder. (Grafo de dependências do workspace. O GUI e o TUI nunca dependem do daemon, só do protocolo.)*
+*Diagram: Grafo de crates. Binários hrafn e hrafn-gui dependem de hrafn-client, que depende de hrafn-lua, hrafn-proto e hrafn-emu. O binário hrafnd depende de hrafn-proto e hrafn-emu e inicia o hrafn-holder. (Grafo de dependências do workspace. O GUI e a CLI nunca dependem do daemon, só do protocolo.)*
 
 | Crate | Tipo | Dependências externas principais |
 | --- | --- | --- |
-| `hrafn` | binário | ratatui, crossterm, clap |
+| `hrafn` | binário | clap; modo raw do terminal para o `attach` (biblioteca a definir na Fase 1) |
 | `hrafn-gui` | binário | gpui |
 | `hrafnd` | binário | tokio |
 | `hrafn-holder` | binário e biblioteca | portable-pty |
@@ -121,7 +121,8 @@ O cliente manda `hello { versao_proto, nome_cliente, recursos }`. O daemon respo
 | Terminais | `terminal.run`, `terminal.ls`, `terminal.kill`, `terminal.resize`, `terminal.send`, `terminal.read` |
 | Anexar | `terminal.attach { desde }` (devolve os bytes depois de `desde`, ou um snapshot, e o canal), `terminal.detach`, `canal.credito` |
 | Layout | `sessao.ls`, `sessao.criar`, `aba.criar`, `painel.dividir`, `painel.fechar`, `painel.mover`, todos com `versao` |
-| Eventos | `eventos.assinar { desde }` e os eventos `layout.mudou`, `terminal.saiu`, `terminal.titulo`, `terminal.cwd`, `agente.status` |
+| Eventos | `eventos.assinar { desde }` e os eventos `layout.mudou`, `terminal.saiu`, `terminal.titulo`, `terminal.cwd`, `agente.status`, `pane.attention` e `pane.attention_cleared` |
+| Atenção (Fase 2) | `pane.attention.limpar { painel }` (o cliente chama quando o painel recebe foco) e os eventos `pane.attention` (o estado mudou, com título e texto da notificação quando houver) e `pane.attention_cleared`. Opcionais e compatíveis, entregues pela assinatura numerada |
 | Máquinas | `maquina.ls`, `maquina.adicionar`, `maquina.remover` e o evento `maquina.estado` (conectada, reconectando, fora), na Fase 5 |
 
 **Controle de fluxo**
@@ -174,6 +175,7 @@ Uma queda do SSH, como trocar de Wi-Fi para 4G, suspender o notebook ou a rede c
 - **Dois clientes ao mesmo tempo:** os dois recebem os mesmos eventos e os mesmos bytes. Se os dois mexem no layout juntos, um recebe recusa por versão e tenta de novo com o estado novo.
 - **CLI:** `hrafn send trabalho/api "make test"` vira um `terminal.send`, e `hrafn read trabalho/api` devolve o texto da grade headless do daemon.
 - **Terminal termina:** o runtime emite `terminal.saiu` com o código de saída. O painel continua mostrando a última tela até você fechar.
+- **Atenção:** a thread de cada terminal detecta no fluxo do PTY o bell (BEL), o OSC 9, o OSC 777 e o fim do processo, e o daemon guarda por painel o estado: nenhum, atividade, bell pendente, notificação pendente (com título e texto) ou processo encerrado (com o código de saída). Cada mudança vira `pane.attention`. O estado sobrevive a desanexar e reanexar, então um cliente que conecta depois vê o painel marcado. O cliente limpa com `pane.attention.limpar` ao dar foco, e o daemon emite `pane.attention_cleared`. O daemon não decide se mostra nada: título, texto, som e notificação do sistema são preferência do cliente. O OSC 7501 (status de agente, opcional e desligado por padrão) entra pelo mesmo evento, pelo ponto de extensão preparado na Fase 2. A CLI tem `hrafn wait --attention <painel>`, que bloqueia até o painel pedir atenção ou o processo terminar e sai com um código que diz qual foi.
 
 ## Threads e concorrência
 
@@ -194,14 +196,14 @@ Um processo pequeno, sem tokio, que só segura os descritores dos PTYs e o últi
 
 - Uma tarefa lê a conexão e separa controle de dados.
 - Uma thread por terminal visível roda o `ghostty-vt` local, pelo mesmo motivo do daemon.
-- A thread de desenho (GPUI no GUI, laço do ratatui no TUI) só lê a grade já pronta e desenha no ritmo da tela, nunca a cada byte.
+- A thread de desenho (GPUI no GUI) só lê a grade já pronta e desenha no ritmo da tela, nunca a cada byte.
 - O Lua roda numa thread só, recebendo eventos por fila. Ele nunca fica no caminho dos bytes.
 
 **Conceitos de Rust que aparecem aqui:** `Send` e `!Send`, canais (`std::sync::mpsc` e `tokio::sync::mpsc`), `async` com tokio e o padrão de "ator", em que um dono único recebe mensagens em vez de dividir estado com trava.
 
-## Clientes: hrafn-client, GUI e TUI
+## Clientes: hrafn-client, GUI e CLI
 
-Tudo o que é comum aos clientes fica na crate `hrafn-client`. O GUI e o TUI só desenham. Isso evita escrever a mesma lógica duas vezes, que era a redundância que você queria evitar.
+Tudo o que é comum aos clientes fica na crate `hrafn-client`. O GUI só desenha. Isso evita escrever a mesma lógica duas vezes, que era a redundância que você queria evitar.
 
 **O que o `hrafn-client` faz**
 
@@ -214,19 +216,23 @@ Tudo o que é comum aos clientes fica na crate `hrafn-client`. O GUI e o TUI só
 
 **O que cada app faz**
 
-|  | `hrafn` (TUI e CLI) | `hrafn-gui` (GPUI) |
+|  | `hrafn` (CLI) | `hrafn-gui` (GPUI) |
 | --- | --- | --- |
-| Desenho | ratatui, dentro de outro terminal | Janela nativa, células desenhadas pelo GPUI |
-| Teclas | Tecla prefixo, estilo tmux | Atalhos diretos |
-| Lateral | Lista de abas em texto | Abas verticais e grupos, no estilo do app do herdr |
-| Elementos Lua | Só os básicos | Básicos mais os exclusivos do GUI |
-| Outros papéis | Sobe o daemon, CLI (`run`, `ls`, `attach`, `send`, `read`, `connect`) | Nenhum |
+| Desenho | Nenhum: só texto no terminal de quem chama | Janela nativa, células desenhadas pelo GPUI |
+| Teclas | Nenhuma; o `attach` só repassa as teclas ao terminal e usa uma tecla de detach | Atalhos diretos |
+| Lateral | Não há | Abas verticais e grupos, no estilo do app do herdr |
+| Elementos Lua | Não há UI | Todos os elementos |
+| Outros papéis | Sobe o daemon; comandos não interativos (`run`, `ls`, `send`, `read`, `wait`, `connect`) e `attach` simples | Notificações e preferências de atenção |
+
+**O `attach` da CLI** só repassa bytes: terminal local em modo raw, entrada para o canal do terminal, canal para a saída, SIGWINCH vira `terminal.resize`, tecla de detach e snapshot ao anexar. Sem emulação no cliente e sem desenhar interface. Se precisar de mais que isso, o primeiro passo é ampliar este `attach`, não criar um TUI.
+
+**Cliente de teste do protocolo (sem interface):** vive nos testes do daemon (ou em `hrafn-proto`). Conecta ao daemon, abre um terminal, manda bytes, confere a saída, desanexa e reanexa. É como o daemon se valida sem o GUI, e roda em `cargo test`.
 
 **Árvore de elementos**
 
-A interface é descrita como uma árvore declarativa: lateral, cabeçalho da aba, painéis, barra de status, paleta. A UI padrão é montada com essa árvore por scripts Lua que vêm junto. Os elementos básicos (texto, lista, ícone, barra) existem nos dois clientes. Elementos que só fazem sentido numa janela, como imagens e animações, existem só no GUI, e o TUI mostra um texto no lugar.
+A interface é descrita como uma árvore declarativa: lateral, cabeçalho da aba, painéis, barra de status, paleta. A UI padrão é montada com essa árvore por scripts Lua que vêm junto. Todos os elementos (texto, lista, ícone, barra, imagens, animações) são desenhados pelo GUI.
 
-Como essa UI padrão aparece na tela está no [protótipo das telas](prototipo-janela-principal.dc.html): lateral normal e compacta, grupos por programa ou por máquina, paleta, personalização, reconexão e TUI. As decisões de interface tiradas dele estão na seção “Protótipo das telas” do [Plano](plano-hrafn.md).
+Como essa UI padrão aparece na tela está no [protótipo das telas](prototipo-janela-principal.dc.html): lateral normal e compacta, grupos por programa ou por máquina, paleta, personalização e reconexão (a tela do TUI do protótipo ficou obsoleta em 17/12). As decisões de interface tiradas dele estão na seção “Protótipo das telas” do [Plano](plano-hrafn.md).
 
 **Desenho das células no GUI**
 
@@ -234,12 +240,12 @@ O terminal em si é desenhado em Rust, não em Lua, porque é o caminho quente. 
 
 ## Lua
 
-O Lua faz tudo o que um cliente faz, como no Rex. Ele roda dentro do `hrafn-client` com `mlua`, então o mesmo script funciona no GUI e no TUI.
+O Lua faz tudo o que um cliente faz, como no Rex. Ele roda dentro do `hrafn-client` com `mlua`, então o mesmo script funciona no GUI e em `hrafn run script.lua`.
 
 **O que um script pode fazer**
 
 - Chamar qualquer comando da lista única: abrir terminal, dividir painel, mandar texto, ler a tela.
-- Ouvir eventos: terminal saiu, título mudou, layout mudou, status de agente (se ligado).
+- Ouvir eventos: terminal saiu, título mudou, layout mudou, atenção (bell, notificação), status de agente (se ligado).
 - Montar a interface com a árvore de elementos. A lateral, as abas e a paleta padrão são scripts que vêm junto, e o usuário pode copiar e mudar.
 - Definir atalhos e regras de retomada por programa (o que reabrir depois de um reboot).
 
@@ -344,6 +350,8 @@ Nenhum número aqui foi medido ainda. As metas abaixo são o que medir, e os val
 | Emulador | A trait de emulador com bytes gravados | Arquivos de entrada e a grade esperada |
 | Protocolo | Daemon de verdade com cliente de teste | Sobe o daemon numa pasta temporária e conversa pelo socket |
 | Recuperação | Matar o daemon e o cliente no meio | Conferir que os shells continuam e o snapshot volta |
+| Cliente de teste (Fase 1) | Cliente do protocolo sem interface, nos testes do daemon | Abrir terminal, mandar bytes, conferir a saída, desanexar e reanexar; `htop` ou `vim` repintados pelo snapshot sem lixo, em `cargo test` |
+| Atenção (Fase 2) | `printf '\a'`, `printf '\e]9;teste\a'` e `printf '\e]777;notify;titulo;texto\a'` num painel, e fim de processo | Conferir o evento e o conteúdo, o estado guardado, que ele continua depois de reanexar, que o comando de limpar zera, e que `hrafn wait --attention` retorna |
 | Rede | Daemon remoto e reconexão desde N | Dois daemons locais, um comando no lugar do ssh, morto no meio de um cat longo; à mão, SSH pelo Tailscale com o notebook suspenso e o Tailscale reiniciado |
 | Desempenho | Parser, grade e desenho | criterion, `perf`, `cargo flamegraph`, `heaptrack` |
 
@@ -354,7 +362,7 @@ O CI roda em Linux, macOS e Windows desde a Fase 1, porque named pipes e ConPTY 
 **O que este documento assumiu**
 
 - **Camadas (decisão 4):** runtime em toda máquina, sessões só no daemon local, `hrafn-client` comum. Se você recusar, o layout volta para cada daemon, um painel não pode juntar máquinas na mesma aba, e as seções de modelo, fluxos e rede mudam.
-- **TUI antes do GUI (decisão 5):** a ordem das fases segue isso. Inverter não muda a arquitetura, só a ordem.
+- **Sem TUI (decisão 10, 17/12):** o GUI é o único cliente com interface. A Fase 2 é validada pelo cliente de teste e pela CLI, e o GUI chega na Fase 3. Substitui a decisão 5 (TUI antes do GUI).
 - **Layout tipado no daemon:** recomendado no plano e assumido aqui.
 - **Nomes dos métodos do protocolo:** proposta para a v0.
 - **Conexão entre máquinas:** decidido em 16/12, só SSH, como no Rex, com Tailscale entre redes diferentes. Substitui o iroh e o pareamento por SSH e código. O iroh fica como extra opcional no fim do plano.
@@ -371,7 +379,7 @@ Poucos e curtos, para não virar trabalho de papel. Cada um entra quando a fase 
 | ADRs em `docs/adr/` | Uma página por decisão: o que, por quê, o que foi descartado | Agora, começando pelas decisões já tomadas |
 | Especificação do protocolo v0 | Cada método, evento e quadro, com exemplos | Antes da Fase 1 |
 | Plano de testes | O que cada fase precisa provar para estar pronta | Antes da Fase 1 |
-| Guia de UX (atalhos, lateral, config) | Como o usuário usa no GUI e no TUI | Antes da Fase 2 |
+| Guia de UX (atalhos, lateral, config) | Como o usuário usa no GUI e na CLI | Antes da Fase 2 |
 | Modelo de ameaças | Socket, SSH, Lua, escapes | Antes da Fase 4 |
 | API Lua | Comandos, eventos e elementos expostos | Antes da Fase 4 |
 | CONTRIBUTING | Como compilar (Zig 0.16), estilo, commits | Quando o repositório abrir |
