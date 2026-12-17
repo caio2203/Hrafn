@@ -63,7 +63,7 @@ Um workspace Cargo com quatro binários e quatro bibliotecas. A regra é que o G
 | `hrafn-client` | biblioteca | tokio |
 | `hrafn-lua` | biblioteca | mlua |
 | `hrafn-proto` | biblioteca | serde, schemars |
-| `hrafn-emu` | biblioteca | ghostty-vt (precisa do Zig 0.17 para compilar) |
+| `hrafn-emu` | biblioteca | `ghostty-vt` (ligação vendorizada, adaptada do herdr; compila o libghostty-vt com Zig 0.16) |
 
 O `hrafn-emu` esconde o emulador atrás de uma trait com três funções: receber bytes, mudar de tamanho e ler a grade. Se o `ghostty-vt` parar de ser mantido, só essa crate muda, e a alternativa é o `alacritty_terminal`. O `hrafnd` usa a parte de biblioteca do `hrafn-holder` para falar com o processo holder, e é ele que inicia o holder quando não acha um rodando.
 
@@ -374,4 +374,4 @@ Poucos e curtos, para não virar trabalho de papel. Cada um entra quando a fase 
 | Guia de UX (atalhos, lateral, config) | Como o usuário usa no GUI e no TUI | Antes da Fase 2 |
 | Modelo de ameaças | Socket, SSH, Lua, escapes | Antes da Fase 4 |
 | API Lua | Comandos, eventos e elementos expostos | Antes da Fase 4 |
-| CONTRIBUTING | Como compilar (Zig 0.17), estilo, commits | Quando o repositório abrir |
+| CONTRIBUTING | Como compilar (Zig 0.16), estilo, commits | Quando o repositório abrir |

@@ -11,14 +11,6 @@ yanked = "deny"
 allow = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.9
 
-# Excecoes por crate, vindas so de dependencias de build do ghostty-vt-sys (download do
-# libghostty-vt). A politica geral acima continua valendo para todo o resto.
-exceptions = [
-  { crate = "option-ext", allow = ["MPL-2.0"] },
-  { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
-  { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
-]
-
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"

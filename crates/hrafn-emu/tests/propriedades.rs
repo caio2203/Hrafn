@@ -289,3 +289,80 @@ fn tamanhos_extremos_sao_aceitos_ou_recusados_sem_panico() {
         }
     }
 }
+
+// ---- Comparacao entre versoes do libghostty-vt -------------------------------------------
+// Nao fazem parte da suite normal (#[ignore]). Servem para trocar a ligacao com o Ghostty:
+// grava-se o resumo da tela por semente antes e depois da troca, e comparam-se os arquivos.
+//   HRAFN_DIGESTS_OUT=/caminho/antes.txt cargo test --release -p hrafn-emu --test propriedades \
+//       -- --ignored gravar_resumos
+// Para ver uma semente que divergiu: HRAFN_SEMENTE=123 ... -- --ignored mostrar_semente
+
+fn resumo(g: &Grade) -> u64 {
+    // FNV-1a de 64 bits sobre tamanho, cursor e cada celula.
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut mistura = |bytes: &[u8]| {
+        for b in bytes {
+            h ^= u64::from(*b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    mistura(&g.colunas.to_le_bytes());
+    mistura(&g.linhas.to_le_bytes());
+    mistura(&g.cursor.0.to_le_bytes());
+    mistura(&g.cursor.1.to_le_bytes());
+    for c in &g.celulas {
+        mistura(c.texto.as_bytes());
+        mistura(&[u8::from(c.espacadora), 0xff]);
+    }
+    h
+}
+
+fn tela_da_semente(semente: u64) -> Grade {
+    let mut r = Aleatorio::novo(semente);
+    let mut e = novo(80, 24);
+    e.alimentar(&gerar_entrada(&mut r, 4096));
+    e.ler_grade().unwrap()
+}
+
+#[test]
+#[ignore]
+fn gravar_resumos() {
+    let destino = std::env::var("HRAFN_DIGESTS_OUT").expect("defina HRAFN_DIGESTS_OUT");
+    let mut saida = String::new();
+    for semente in 0..iteracoes(5000) as u64 {
+        saida.push_str(&format!(
+            "{semente} {:016x}\n",
+            resumo(&tela_da_semente(semente))
+        ));
+    }
+    std::fs::write(destino, saida).unwrap();
+}
+
+#[test]
+#[ignore]
+fn mostrar_semente() {
+    let semente: u64 = std::env::var("HRAFN_SEMENTE").unwrap().parse().unwrap();
+    let mut r = Aleatorio::novo(semente);
+    let entrada = gerar_entrada(&mut r, 4096);
+    if let Ok(destino) = std::env::var("HRAFN_ENTRADA_OUT") {
+        std::fs::write(destino, &entrada).unwrap();
+    }
+    println!("ENTRADA {:?}", String::from_utf8_lossy(&entrada));
+    let g = tela_da_semente(semente);
+    println!("CURSOR {:?}\n{}", g.cursor, g.para_texto());
+}
+
+#[test]
+#[ignore]
+fn gravar_entradas_das_sementes() {
+    // HRAFN_SEMENTES="171,303" HRAFN_ENTRADAS_DIR=/caminho: grava <semente>.bin para cada uma.
+    let lista = std::env::var("HRAFN_SEMENTES").expect("defina HRAFN_SEMENTES");
+    let dir = std::env::var("HRAFN_ENTRADAS_DIR").expect("defina HRAFN_ENTRADAS_DIR");
+    for semente in lista
+        .split(',')
+        .filter_map(|s| s.trim().parse::<u64>().ok())
+    {
+        let mut r = Aleatorio::novo(semente);
+        std::fs::write(format!("{dir}/{semente}.bin"), gerar_entrada(&mut r, 4096)).unwrap();
+    }
+}

@@ -1,0 +1,37 @@
+Hrafn
+Copyright 2026 Caio (caio2203)
+
+Licenciado sob a Apache License 2.0 (ver LICENSE).
+
+Este repositorio inclui codigo de terceiros, com os avisos de origem abaixo.
+
+--------------------------------------------------------------------------------
+herdr (https://github.com/herdrdev/herdr), Apache License 2.0
+--------------------------------------------------------------------------------
+Origem: commit fc0f99a5 (2026-12-05) do repositorio herdr.
+
+- crates/ghostty-vt: ligacao Rust com o libghostty-vt, copiada do herdr (crates/ghostty-vt)
+  e adaptada pelo Hrafn. Adaptacoes: metodo `Terminal::cursor_x`, relaxamento de dois lints de
+  estilo do clippy em Cargo.toml.
+- vendor/libghostty-vt: codigo-fonte do libghostty-vt 1.3.2 (commit 44f2a44df do Ghostty) com os
+  patches locais do herdr ja aplicados, copiado de vendor/libghostty-vt do herdr. Foram
+  deixados de fora arquivos de empacotamento e de documentacao de desenvolvimento do Ghostty.
+  O Hrafn acrescenta o patch hrafn-0001 (ver vendor/libghostty-vt.patches.md).
+- vendor/patches, vendor/libghostty-vt.patches.md e vendor/libghostty-vt.vendor.json:
+  historico dos patches e da origem do codigo vendorizado.
+
+O herdr-core (https://github.com/herdrdev/herdr-core, Apache License 2.0) e usado como
+referencia de projeto; se codigo dele for copiado, o arquivo recebe aviso proprio aqui.
+
+--------------------------------------------------------------------------------
+Ghostty / libghostty-vt (https://github.com/ghostty-org/ghostty), MIT License
+--------------------------------------------------------------------------------
+Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors
+O texto completo da licenca esta em vendor/libghostty-vt/LICENSE. As dependencias do proprio
+libghostty-vt vendorizadas em vendor/libghostty-vt/pkg trazem suas licencas nos respectivos
+diretorios.
+
+--------------------------------------------------------------------------------
+portable-pty (https://github.com/wez/wezterm), MIT License
+--------------------------------------------------------------------------------
+Usado como dependencia do crates.io, sem modificacoes.

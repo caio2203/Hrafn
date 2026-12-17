@@ -10,3 +10,13 @@ validacao/relatorios/
 /.windsurfrules
 /.aider*
 /.hermes/
+
+# Caches de build locais (Zig baixado para o repo, etc.): nunca sobem ao repositorio.
+/.cache/
+
+__pycache__/
+
+# Gerados pelo build do libghostty-vt dentro da arvore vendorizada.
+/vendor/libghostty-vt/.zig-cache/
+/vendor/libghostty-vt/zig-pkg/
+/vendor/libghostty-vt/zig-out/

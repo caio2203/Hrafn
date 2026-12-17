@@ -1,0 +1,11 @@
+--- a/src/terminal/stream.zig
++++ b/src/terminal/stream.zig
+@@ -1962,6 +1962,8 @@
+                 'g' => switch (input.intermediates.len) {
+                     0 => {
+                         const mode: csi.TabClear = switch (input.params.len) {
++                            // Hrafn: sem parametro vale 0 (limpar a tabulacao atual).
++                            0 => .current,
+                             1 => std.enums.fromInt(csi.TabClear, input.params[0]) orelse {
+                                 log.warn("invalid tab clear mode: {}", .{input.params[0]});
+                                 return;
