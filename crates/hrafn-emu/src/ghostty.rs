@@ -127,6 +127,16 @@ impl Emulador for GhosttyEmu {
     }
 }
 
+impl Repintura for GhosttyEmu {
+    fn repintar(&self, historico: usize) -> Result<Vec<u8>, ErroEmu> {
+        self.terminal.paint(historico).map_err(erro)
+    }
+
+    fn continuacao(&self) -> Result<Vec<u8>, ErroEmu> {
+        self.terminal.continuation().map_err(erro)
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -233,15 +243,5 @@ mod testes {
     #[test]
     fn tamanho_zero_e_erro() {
         assert!(GhosttyEmu::novo(0, 5).is_err());
-    }
-}
-
-impl Repintura for GhosttyEmu {
-    fn repintar(&self, historico: usize) -> Result<Vec<u8>, ErroEmu> {
-        self.terminal.paint(historico).map_err(erro)
-    }
-
-    fn continuacao(&self) -> Result<Vec<u8>, ErroEmu> {
-        self.terminal.continuation().map_err(erro)
     }
 }
