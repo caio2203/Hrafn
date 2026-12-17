@@ -67,7 +67,7 @@ scripts/classificar-divergencias.py ANTIGO_BIN NOVO_BIN /caminho 1,2,3
 ## Pendencias conhecidas
 
 - A `Celula` ainda so tem texto e a marca de espacadora (sem cor nem estilo). A ligacao ja
-  expoe estilo; sera usado quando o TUI e o GUI precisarem.
+  expoe estilo; sera usado quando o GUI precisar.
 - Windows: o build com Zig no Windows (MSVC) tem patches do herdr (`0004`) mas nao foi testado
   aqui. Entra na Fase 1.
 - Os 6 casos de canto acima.

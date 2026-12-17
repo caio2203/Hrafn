@@ -21,7 +21,8 @@ allow-wildcard-paths = true
 # As entradas abaixo ainda nao existem no grafo: passam a valer quando forem adicionadas.
 deny = [
   { name = "gpui",       wrappers = ["hrafn-gui"], reason = "GPUI so em hrafn-gui" },
-  { name = "ratatui",    wrappers = ["hrafn"], reason = "ratatui so em hrafn" },
+  # Hrafn nao tem cliente TUI (decisao de 17/12): ratatui e crossterm nao entram em nenhuma crate.
+  { name = "ratatui",    wrappers = [], reason = "o Hrafn nao tem cliente TUI" },
   { name = "ghostty-vt", wrappers = ["hrafn-emu"], reason = "emulador so em hrafn-emu" },
 ]
 

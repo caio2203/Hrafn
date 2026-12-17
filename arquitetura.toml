@@ -1,7 +1,7 @@
 # Arestas permitidas entre crates internas do workspace.
 # Qualquer dependencia interna fora desta lista falha no CI (scripts/checar-arquitetura.py).
 # Fonte: docs/arquitetura-hrafn.md, secao "Crates e dependencias".
-# GUI e TUI nunca dependem do daemon, so do protocolo, via hrafn-client.
+# O GUI e a CLI nunca dependem do daemon, so do protocolo, via hrafn-client. Nao ha crate de TUI.
 
 [allow]
 hrafn         = ["hrafn-client"]

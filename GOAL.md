@@ -5,9 +5,9 @@ Rascunho derivado de `docs/plano-hrafn.md` e `docs/arquitetura-hrafn.md`. Itens 
 ## Requisitos funcionais
 
 - RF1 (Fase 0): emulador e PTY funcionando fora de qualquer janela.
-- RF2 (Fase 1): daemon local com protocolo JSON-RPC por Unix socket; `<nome> attach` reata o shell com a tela restaurada; reiniciar o daemon não mata o shell.
-- RF3 (Fase 2): multiplexação (abas e painéis) no daemon e cliente TUI.
-- RF4 (Fase 3): cliente GUI em GPUI.
+- RF2 (Fase 1): daemon local com protocolo JSON-RPC por Unix socket; `<nome> attach` simples (só repassa bytes, para depuração) reata o shell com a tela restaurada; reiniciar o daemon não mata o shell; cliente de teste do protocolo sem interface. Pronto quando: `htop` ou `vim` numa sessão do daemon via `hrafn attach`, desanexar, reanexar e ver a tela repintada pelo snapshot, sem lixo, e os testes do cliente de teste passando em `cargo test`.
+- RF3 (Fase 2): multiplexação (sessões, espaços, abas e splits) no daemon, validada pelo cliente de teste e pela CLI (sem TUI, decisão de 17/12). Estado de atenção por painel (bell, OSC 9, OSC 777 e fim de processo) com os eventos `pane.attention` e `pane.attention_cleared` e `hrafn wait --attention`. Pronto quando: `printf '\a'`, `printf '\e]9;teste\a'` e `printf '\e]777;notify;titulo;texto\a'` geram o evento certo com o conteúdo certo, `hrafn wait --attention <painel>` retorna quando um sinal chega ou o processo termina, e o estado continua depois de reanexar e é zerado pelo comando de limpar.
+- RF4 (Fase 3): cliente GUI em GPUI, o único cliente com interface, incluindo a exibição das notificações (marca na lateral, notificação do sistema, contador no ícone) e as preferências de notificação, som e prévia, globais e por aba ou painel.
 - RF5 (Fase 4): extensões em Lua, com a UI padrão feita nelas.
 - RF6 (Fase 5): painéis em outras máquinas por SSH, com reconexão desde o byte N sem perder saída; layout misto Fedora e Windows.
 - RF7 (Fase 6): restaurar sessões depois de reiniciar a máquina, com regras de retomada em Lua.
@@ -43,4 +43,4 @@ Critério do plano: o binário mostra o prompt do shell lido da grade, e `cargo 
 - Demonstrado em build real: o binário `fase0` (em `hrafnd`) abre o shell num PTY, passa a saída pelo emulador (`hrafn-emu`, sobre o `libghostty-vt` 1.3.2 vendorizado) e imprime a grade; com o shell do dono a grade mostrou o prompt. Build do zero em diretório limpo: sem erros.
 - Validado pelo client agent (container sem rede e sem código-fonte, `validacao/rodar.sh`) sobre o artefato do CI do commit `ea3ce3d`: 8 casos PASSOU (4 de fumaça e 4 da Fase 0), 0 FALHOU, 3 casos da Fase 1 PENDENTES.
 - Testes além do CI: corpus de saída real de programas com golden, fuzz com 30 mil iterações por propriedade, estresse do PTY (saída de 1,3 MB, 30 PTYs concorrentes, vazamento de descritores e zumbis), validados por mutação; comparação entre as duas versões do Ghostty em 20 mil entradas (ver `docs/ligacao-ghostty.md`).
-- Fora do escopo desta fase e em aberto: Windows (Fase 1), os 6 casos de canto do emulador sem consenso e estilo nas células (quando o TUI precisar).
+- Fora do escopo desta fase e em aberto: Windows (Fase 1), os 6 casos de canto do emulador sem consenso e estilo nas células (quando o GUI precisar).
