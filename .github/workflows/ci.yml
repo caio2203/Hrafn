@@ -14,6 +14,7 @@ concurrency:
 
 # Zig 0.17 sera necessario quando hrafn-emu depender de ghostty-vt (Fase 0).
 # Windows entra na Fase 1 (matriz de sistemas).
+# macOS: so build e teste no runner da GitHub, sem promessa de suporte (GOAL.md, RNF4).
 
 jobs:
   qualidade:
@@ -21,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -35,12 +36,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - run: python3 scripts/checar-arquitetura.py
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
+
+  macos:
+    name: macOS (build e teste, sem promessa de suporte)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --workspace
+      - run: cargo test --workspace
 
   artefato:
     name: Artefato Linux
@@ -48,11 +61,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --workspace
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: hrafn-linux-x86_64
           path: |
