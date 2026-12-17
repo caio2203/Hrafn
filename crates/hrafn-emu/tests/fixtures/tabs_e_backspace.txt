@@ -1,0 +1,4 @@
+a       b       c
+ZXc
+--
+cursor=0,2

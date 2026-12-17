@@ -90,6 +90,11 @@ impl Pty {
         })
     }
 
+    /// Identificador do processo filho, se o sistema o informa.
+    pub fn pid(&self) -> Option<u32> {
+        self.filho.process_id()
+    }
+
     /// Novo leitor da saida do programa. Pode ser entregue a outra thread.
     pub fn leitor(&self) -> Result<LeitorPty, ErroPty> {
         let interno = self.master.try_clone_reader().map_err(erro)?;
@@ -119,10 +124,9 @@ impl Pty {
     }
 }
 
-/// Leitor da saida de um [`Pty`]. Trata o fim do programa como fim de arquivo.
-///
-/// No Linux, ler do master depois que o programa sai devolve EIO em vez de zero bytes;
-/// aqui isso vira `Ok(0)`.
+/// Leitor da saida de um [`Pty`]. O fim do programa chega como `Ok(0)`: quem converte o EIO
+/// do Linux em fim de arquivo e o proprio `portable-pty` (`unix.rs`), e um teste de estresse
+/// garante esse comportamento. Aqui so se repete a leitura interrompida por sinal.
 pub struct LeitorPty {
     interno: Box<dyn Read + Send>,
 }
@@ -133,18 +137,12 @@ impl fmt::Debug for LeitorPty {
     }
 }
 
-/// Codigo de EIO no Linux e no macOS.
-#[cfg(unix)]
-const EIO: i32 = 5;
-
 impl Read for LeitorPty {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         loop {
             match self.interno.read(buf) {
                 // Sinal interrompeu a leitura: tenta de novo, nao e fim de arquivo.
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                #[cfg(unix)]
-                Err(e) if e.raw_os_error() == Some(EIO) => return Ok(0),
                 outro => return outro,
             }
         }
