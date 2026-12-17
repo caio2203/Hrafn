@@ -26,6 +26,10 @@ referencia de projeto; se codigo dele for copiado, o arquivo recebe aviso propri
 Adaptado do herdr-core (commit 0a7e36a): crates/hrafn-proto/src/quadro.rs reimplementa o formato
 de quadros e as constantes de crates/herdr-core/src/wire.rs, com tipos de quadro proprios.
 
+Adaptado do herdr-core (commit 0a7e36a): crates/ghostty-vt/src/lib.rs ganhou `paint` e `continuation`,
+portados de crates/ghostty-vt/src/lib.rs do herdr-core. Alteracoes: sem o parametro `reflow`, sem a
+tela primaria escondida sob a alternativa (precisaria de snapshot e restore), erros em `Result`.
+
 --------------------------------------------------------------------------------
 Ghostty / libghostty-vt (https://github.com/ghostty-org/ghostty), MIT License
 --------------------------------------------------------------------------------

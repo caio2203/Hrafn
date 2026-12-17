@@ -1,6 +1,6 @@
 //! Implementacao de [`Emulador`] sobre a ligacao `ghostty-vt` (vendorizada, adaptada do herdr).
 
-use crate::{Celula, Emulador, ErroEmu, Grade};
+use crate::{Celula, Emulador, ErroEmu, Grade, Repintura};
 use ghostty_vt::{CellWide, Terminal};
 use std::sync::{Arc, Mutex};
 
@@ -233,5 +233,15 @@ mod testes {
     #[test]
     fn tamanho_zero_e_erro() {
         assert!(GhosttyEmu::novo(0, 5).is_err());
+    }
+}
+
+impl Repintura for GhosttyEmu {
+    fn repintar(&self, historico: usize) -> Result<Vec<u8>, ErroEmu> {
+        self.terminal.paint(historico).map_err(erro)
+    }
+
+    fn continuacao(&self) -> Result<Vec<u8>, ErroEmu> {
+        self.terminal.continuation().map_err(erro)
     }
 }

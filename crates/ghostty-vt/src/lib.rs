@@ -31,6 +31,7 @@ mod native_source;
 pub mod pane_graphics_files;
 
 /// Terminfo entry the terminal emulates; child processes should see it as TERM.
+const CONTINUATION_MAX_BYTES: usize = 64 * 1024;
 pub const TERM: &str = "xterm-256color";
 
 pub use bindings as ffi;
@@ -914,6 +915,13 @@ impl Terminal {
                 (&max_scrollback as *const usize).cast(),
             )
             .into_result()?;
+            // Adaptacao do Hrafn (de herdr-core): rastreia o escape incompleto para `continuation`.
+            ffi::ghostty_terminal_set(
+                terminal.raw,
+                ffi::GhosttyTerminalOption_GHOSTTY_TERMINAL_OPT_CONTINUATION_MAX_BYTES,
+                (&CONTINUATION_MAX_BYTES as *const usize).cast(),
+            )
+            .into_result()?;
             ffi::ghostty_terminal_set(
                 terminal.raw,
                 ffi::GhosttyTerminalOption_GHOSTTY_TERMINAL_OPT_MODE_DEFAULT,
@@ -1708,6 +1716,168 @@ impl Terminal {
         Ok(text)
     }
 
+    // Adaptacao do Hrafn: `continuation` e `paint` vem do ghostty-vt do herdr-core (Apache 2.0, ver NOTICE).
+    // Diferencas: sem `reflow`, sem a tela primaria escondida sob a alternativa e erros em `Result`.
+
+    /// Bytes que recriam o escape incompleto do parser (vazio se ele esta num limite limpo).
+    pub fn continuation(&self) -> Result<Vec<u8>, Error> {
+        let (mut out, mut len): (*mut u8, usize) = (ptr::null_mut(), 0);
+        unsafe {
+            ffi::ghostty_terminal_continuation_alloc(self.raw, ptr::null(), &mut out, &mut len)
+                .into_result()?;
+        }
+        if out.is_null() {
+            return Ok(Vec::new());
+        }
+        let bytes = unsafe { slice::from_raw_parts(out.cast_const(), len) }.to_vec();
+        unsafe { ffi::ghostty_free(ptr::null(), out, len) };
+        Ok(bytes)
+    }
+
+    /// Bytes que, alimentados num terminal novo, repintam este: ate `history` linhas de
+    /// historico (so na tela primaria), depois a tela com modos, cursor e titulo.
+    pub fn paint(&self, history: usize) -> Result<Vec<u8>, Error> {
+        let (cols, rows) = (self.cols()?, self.rows()?);
+        let alt = self.active_screen()? == ActiveScreen::Alternate;
+        let last_col = cols.saturating_sub(1);
+        // Reset suave mais desligar mouse, foco, colar, sync e teclado: quem perdeu um "off" fica so
+        // com os modos da tela, reaplicados abaixo.
+        let mut out = b"\x1b[!p\x1b[?2026l\x1b[?9l\x1b[?1000l\x1b[?1001l\x1b[?1002l\x1b[?1003l\x1b[?1004l\
+\x1b[?1005l\x1b[?1006l\x1b[?1015l\x1b[?1016l\x1b[?2004l\x1b[?1l\x1b[?66l\x1b[?2031l\x1b[?2048l\x1b[=0;1u\
+\x1b[?1049l\x1b[?1047l\x1b[?47l\x1b[H\x1b[2J"
+            .to_vec();
+        let available = if alt { 0 } else { self.scrollback_rows()? };
+        let from = available.saturating_sub(history);
+        if from < available {
+            let start = ghostty_point(
+                ffi::GhosttyPointTag_GHOSTTY_POINT_TAG_HISTORY,
+                0,
+                from as u32,
+            );
+            let end = ghostty_point(
+                ffi::GhosttyPointTag_GHOSTTY_POINT_TAG_HISTORY,
+                last_col,
+                available as u32 - 1,
+            );
+            out.extend(self.format_vt_bytes(start, end, false)?);
+            out.extend(b"\x1b[0m\r");
+            out.extend_from_slice(&b"\n".repeat(rows as usize + 1));
+            out.extend(b"\x1b[H\x1b[2J");
+        }
+        if alt {
+            out.extend(b"\x1b[?1049h\x1b[!p");
+        }
+        let start = ghostty_point(ffi::GhosttyPointTag_GHOSTTY_POINT_TAG_ACTIVE, 0, 0);
+        let end = ghostty_point(
+            ffi::GhosttyPointTag_GHOSTTY_POINT_TAG_ACTIVE,
+            last_col,
+            u32::from(rows.saturating_sub(1)),
+        );
+        let screen = self.format_vt_bytes(start, end, true)?;
+        // Aliases da tela alternativa podem discordar da tela ativa, e a saida sincronizada
+        // pertence ao cliente antigo: ficam de fora.
+        let ignored: [&[u8]; 4] = [b"\x1b[?2026h", b"\x1b[?47h", b"\x1b[?1047h", b"\x1b[?1049h"];
+        out.extend(strip_sequences(&screen, &ignored));
+        let title = self.title_bytes()?;
+        if !title.is_empty() {
+            out.extend(b"\x1b]2;");
+            out.extend(title);
+            out.extend(b"\x1b\\");
+        }
+        Ok(out)
+    }
+
+    fn title_bytes(&self) -> Result<Vec<u8>, Error> {
+        let mut s = ffi::GhosttyString {
+            ptr: ptr::null(),
+            len: 0,
+        };
+        unsafe {
+            ffi::ghostty_terminal_get(
+                self.raw,
+                ffi::GhosttyTerminalData_GHOSTTY_TERMINAL_DATA_TITLE,
+                (&mut s as *mut ffi::GhosttyString).cast(),
+            )
+            .into_result()?;
+        }
+        if s.ptr.is_null() || s.len == 0 {
+            return Ok(Vec::new());
+        }
+        Ok(unsafe { slice::from_raw_parts(s.ptr.cast::<u8>(), s.len) }.to_vec())
+    }
+
+    /// Formata o trecho em VT, em bytes (sem a perda do UTF-8 lossy). `extras`: modos, cursor,
+    /// estilo, regiao de rolagem e tabulacoes. A paleta nunca entra: pintaria sobre o tema do cliente.
+    fn format_vt_bytes(
+        &self,
+        start: ffi::GhosttyPoint,
+        end: ffi::GhosttyPoint,
+        extras: bool,
+    ) -> Result<Vec<u8>, Error> {
+        let mut start_ref = ffi::GhosttyGridRef {
+            size: mem::size_of::<ffi::GhosttyGridRef>(),
+            ..Default::default()
+        };
+        let mut end_ref = ffi::GhosttyGridRef {
+            size: mem::size_of::<ffi::GhosttyGridRef>(),
+            ..Default::default()
+        };
+        unsafe {
+            ffi::ghostty_terminal_grid_ref(self.raw, start, &mut start_ref).into_result()?;
+            ffi::ghostty_terminal_grid_ref(self.raw, end, &mut end_ref).into_result()?;
+        }
+        let selection = ffi::GhosttySelection {
+            size: mem::size_of::<ffi::GhosttySelection>(),
+            start: start_ref,
+            end: end_ref,
+            rectangle: false,
+        };
+        let options = ffi::GhosttyFormatterTerminalOptions {
+            size: mem::size_of::<ffi::GhosttyFormatterTerminalOptions>(),
+            emit: FormatterFormat::Vt.as_raw(),
+            unwrap: false,
+            trim: false,
+            extra: ffi::GhosttyFormatterTerminalExtra {
+                size: mem::size_of::<ffi::GhosttyFormatterTerminalExtra>(),
+                palette: false,
+                modes: extras,
+                scrolling_region: extras,
+                tabstops: extras,
+                pwd: extras,
+                keyboard: extras,
+                screen: ffi::GhosttyFormatterScreenExtra {
+                    size: mem::size_of::<ffi::GhosttyFormatterScreenExtra>(),
+                    cursor: extras,
+                    style: extras,
+                    hyperlink: extras,
+                    protection: extras,
+                    kitty_keyboard: extras,
+                    charsets: extras,
+                },
+            },
+            selection: &selection,
+        };
+        let mut formatter: ffi::GhosttyFormatter = ptr::null_mut();
+        unsafe {
+            ffi::ghostty_formatter_terminal_new(ptr::null(), &mut formatter, self.raw, options)
+                .into_result()?;
+        }
+        let (mut out_ptr, mut out_len) = (ptr::null_mut(), 0usize);
+        let result = unsafe {
+            ffi::ghostty_formatter_format_alloc(formatter, ptr::null(), &mut out_ptr, &mut out_len)
+        };
+        unsafe { ffi::ghostty_formatter_free(formatter) };
+        result.into_result()?;
+        let bytes = if out_ptr.is_null() {
+            Vec::new()
+        } else {
+            let b = unsafe { slice::from_raw_parts(out_ptr.cast_const(), out_len) }.to_vec();
+            unsafe { ffi::ghostty_free(ptr::null(), out_ptr, out_len) };
+            b
+        };
+        Ok(bytes)
+    }
+
     pub fn clear_screen(&mut self) -> bool {
         unsafe { ffi::ghostty_terminal_clear_screen(self.raw) }
     }
@@ -2317,6 +2487,29 @@ impl Drop for Terminal {
             ffi::ghostty_terminal_free(self.raw);
         }
     }
+}
+
+fn ghostty_point(tag: ffi::GhosttyPointTag, x: u16, y: u32) -> ffi::GhosttyPoint {
+    ffi::GhosttyPoint {
+        tag,
+        value: ffi::GhosttyPointValue {
+            coordinate: ffi::GhosttyPointCoordinate { x, y },
+        },
+    }
+}
+
+fn strip_sequences(haystack: &[u8], needles: &[&[u8]]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(haystack.len());
+    let mut i = 0;
+    while i < haystack.len() {
+        if let Some(n) = needles.iter().find(|n| haystack[i..].starts_with(n)) {
+            i += n.len();
+        } else {
+            out.push(haystack[i]);
+            i += 1;
+        }
+    }
+    out
 }
 
 fn ghostty_viewport_point(x: u16, y: u32) -> ffi::GhosttyPoint {
