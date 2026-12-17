@@ -1,0 +1,13 @@
+[package]
+name = "hrafn-holder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "hrafn-holder"
+path = "src/main.rs"

@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Zig 0.17 sera necessario quando hrafn-emu depender de ghostty-vt (Fase 0).
+# Windows entra na Fase 1 (matriz de sistemas).
+
+jobs:
+  qualidade:
+    name: Qualidade
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  arquitetura:
+    name: Arquitetura
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: python3 scripts/checar-arquitetura.py
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
+  artefato:
+    name: Artefato Linux
+    needs: [qualidade, arquitetura]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --workspace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hrafn-linux-x86_64
+          path: |
+            target/release/hrafn
+            target/release/hrafnd
+            target/release/hrafn-holder
+            target/release/hrafn-gui
+          if-no-files-found: error

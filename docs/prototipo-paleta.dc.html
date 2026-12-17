@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Hrafn: paleta de comandos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+html{scrollbar-color:#3A3F46 #1E2125}
+html::-webkit-scrollbar{width:12px;height:12px}
+html::-webkit-scrollbar-track{background:#1E2125}
+html::-webkit-scrollbar-thumb{background:#3A3F46;border-radius:8px;border:3px solid #1E2125}
+.win *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.win ::-webkit-scrollbar{width:10px;height:10px}
+.win ::-webkit-scrollbar-track{background:transparent}
+.win ::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px;border:3px solid transparent;background-clip:padding-box}
+.win ::-webkit-scrollbar-thumb:hover{background:var(--muted);background-clip:padding-box}
+.win ::-webkit-scrollbar-corner{background:transparent}
+*{box-sizing:border-box}
+a{color:#A9C7E8}a:hover{color:#E6E8EB}
+button{font:inherit;cursor:pointer;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+kbd{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--muted)}
+pre{margin:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pg{min-height:100vh;padding:28px 32px 48px;background:#1E2125;color:#E6E8EB;font-family:'Instrument Sans',system-ui,sans-serif}
+.wrap{max-width:1376px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+.cap h1{margin:0;font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-0.01em}
+.cap p{margin:6px 0 0;font-size:15px;line-height:1.5;color:#A6ACB4;max-width:64ch}
+.scr{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border:1px solid #363B42;border-radius:10px}
+.scr button{min-height:44px;padding:0 14px;border:none;border-radius:7px;background:transparent;color:#A6ACB4;font-size:14px;font-weight:500}
+.scr button:hover{color:#E6E8EB}
+.scr button.on{background:#E6E8EB;color:#1E2125}
+.win{position:relative;height:820px;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);color:var(--text);box-shadow:0 40px 90px -50px #000}
+.tbar{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 8px 0 14px;background:var(--side);border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:15px}
+.crumb{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grow{flex:1}
+.pal{display:flex;align-items:center;gap:8px;height:32px;min-width:280px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--muted);font-size:13px}
+.pal span{flex:1;text-align:left}
+.pal:hover{color:var(--text)}
+.ibtn{width:36px;height:32px;display:grid;place-items:center;border:none;border-radius:8px;background:transparent;color:var(--muted)}
+.ibtn:hover,.ibtn.on{background:var(--hover);color:var(--text)}
+.body{flex:1;min-height:0;display:flex}
+.side{position:relative;width:264px;flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 8px 12px;background:var(--side);border-right:1px solid var(--line);overflow-y:auto}
+.srow{display:flex;align-items:center;gap:4px}
+.srow .sess{flex:1;min-width:0}
+.gtog{flex:none;height:40px}
+.side.mini .gtog{display:none}
+.sess{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:14px;text-align:left}
+.sess strong{font-weight:600}
+.sess .k{flex:1;color:var(--muted);font-size:12.5px}
+.spop{position:absolute;top:54px;left:8px;right:8px;z-index:5;padding:6px;border:1px solid var(--line);border-radius:10px;background:var(--bg);box-shadow:0 20px 50px -20px #000;display:flex;flex-direction:column;gap:1px}
+.sgh{display:flex;align-items:center;gap:8px;padding:8px 8px 4px;font-size:12px;color:var(--muted);font-weight:600}
+.si{display:flex;align-items:center;gap:8px;width:100%;min-height:38px;padding:0 8px 0 23px;border:none;border-radius:7px;background:transparent;font-size:14px;text-align:left}
+.si:hover,.si.cur{background:var(--sel)}
+.si .tl{flex:1}
+.si .sm{font-size:12px;color:var(--muted)}
+.snew{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
+.snb{display:flex;flex-wrap:wrap;gap:6px;padding:4px 8px 6px}
+.btn.sm{min-height:32px;padding:0 10px;font-size:12.5px}
+.gby{display:flex;align-items:center;gap:4px;padding:0 2px 0 8px;font-size:12.5px;color:var(--muted)}
+.gby span{flex:1}
+.gby button{height:28px;padding:0 10px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);font-size:12.5px}
+.gby button:hover{color:var(--text)}
+.gby button.on{border-color:var(--line);background:var(--bg);color:var(--text)}
+.grp{display:flex;flex-direction:column;gap:1px;padding:10px 0 8px;border-top:1px solid var(--line)}
+.grp + .grp{margin-top:2px}
+.gh{display:flex;align-items:center;gap:8px;padding:2px 10px 6px;font-size:13px;font-weight:600;color:var(--text)}
+.gh svg{color:var(--muted)}
+.gh .n{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
+.gadd{width:26px;height:26px;margin:-4px -4px -4px 0;display:inline-flex;align-items:center;justify-content:center;border:none;border-radius:6px;background:transparent;color:var(--muted)}
+.gadd:hover{background:var(--hover);color:var(--text)}
+.tab{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:0 10px 0 32px;border:none;border-radius:7px;background:transparent;color:var(--muted);font-size:14px;text-align:left}
+.tab:hover{background:var(--hover);color:var(--text)}
+.tab.cur{background:var(--sel);color:var(--text)}
+.ibtn[aria-pressed="true"]{background:var(--sel);color:var(--text)}
+.trow{position:relative}
+.tab .ti,.tdot,.mfoot{display:none}
+.schip{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;font-size:10.5px;font-weight:700;letter-spacing:.02em}
+.si .schip{margin-left:-15px}
+.side.mini{width:60px;padding:10px 6px 12px;gap:6px}
+.side.mini .sess{justify-content:center;padding:0}
+.side.mini .sess strong,.side.mini .sess .k,.side.mini .sess svg,.side.mini .spop,.side.mini .gby,.side.mini .gh span,.side.mini .gadd,.side.mini .tx,.side.mini .tconf,.side.mini .mtag,.side.mini .mh,.side.mini .mrow span:not(.dot),.side.mini .add{display:none}
+.side.mini .gh,.side.mini .machines{display:none}
+.side.mini .sess{border:none;background:transparent;min-height:44px}
+.side.mini .sess .schip{width:32px;height:32px;border-radius:9px;font-size:12px}
+.side.mini .grp{border-top:none;padding:4px 0;gap:4px;align-items:center}
+.side.mini .grp + .grp::before{content:"";display:block;width:22px;height:1px;margin:0 auto 4px;background:var(--line)}
+.side.mini .trow{width:44px}
+.side.mini .tab{position:relative;width:44px;justify-content:center;padding:0;min-height:40px;border-radius:10px}
+.side.mini .tab .ti{display:block}
+.side.mini .tab .tl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.side.mini .tab.cur{background:var(--sel);color:var(--text);box-shadow:inset 3px 0 0 var(--sc)}
+.side.mini .tdot{display:block;position:absolute;left:28px;top:25px;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 2px var(--side)}
+.side.mini .tab .ag{position:absolute;right:6px;top:6px}
+.side.mini .mfoot{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:auto;padding-top:8px}
+.mnew{width:44px;height:36px;display:grid;place-items:center;border:1px dashed var(--line);border-radius:10px;background:transparent;color:var(--muted)}
+.mnew:hover{color:var(--text);border-color:var(--muted)}
+.sswitch{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;padding-top:10px;border-top:1px solid var(--line)}
+.sw1{width:44px;height:40px;display:grid;place-items:center;border:none;border-radius:10px;background:transparent;opacity:.55}
+.sw1:hover{opacity:1;background:var(--hover)}
+.sw1.cur{opacity:1;background:var(--sel)}
+.sw1 .schip{width:26px;height:26px;border-radius:7px}
+.tx{position:absolute;right:5px;top:5px;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border:none;border-radius:6px;background:var(--hover);color:var(--muted);opacity:0}
+.tx:hover{color:var(--text);background:var(--line)}
+.trow:hover .tx,.tx:focus-visible{opacity:1}
+.trow:hover .tab{padding-right:38px}
+.trow:hover .tab .mtag,.trow:hover .tab .ag{visibility:hidden}
+.tconf{margin:4px 0 6px 32px;padding:10px 12px;border:1px solid var(--warnA);border-radius:8px;background:var(--warnBg);font-size:13px}
+.tconf p{margin:0 0 8px;color:var(--text)}
+.btn.danger{border-color:var(--warn);color:var(--warn)}
+.tab .tl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mtag{font-size:12px;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.ag{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
+.ag i{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.ag.work i{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.machines{border-top:1px solid var(--line);padding:12px 4px 0;display:flex;flex-direction:column;gap:2px}
+.mh{font-size:12.5px;font-weight:600;color:var(--muted);padding:0 6px 6px}
+.mrow{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 6px;font-size:13.5px}
+.mrow .ms{margin-left:auto;font-size:12px;color:var(--muted)}
+.add{margin-top:6px;min-height:40px;border:1px dashed var(--line);border-radius:8px;background:transparent;color:var(--muted);font-size:13px}
+.add:hover{color:var(--text)}
+.panes{flex:1;min-width:0;display:grid;gap:1px;background:var(--line);grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"a b" "a c"}
+.panes.one{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"a"}
+.pane{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--pane)}
+.pane.a{grid-area:a}.pane.b{grid-area:b}.pane.c{grid-area:c}
+.pane.focus{box-shadow:inset 0 0 0 1px var(--focus)}
+.ph{height:32px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--bg);white-space:nowrap;overflow:hidden}
+.ph .pt{color:var(--text);font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:11px;font-size:12px}
+.cwd{font-family:'JetBrains Mono',monospace;font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
+.term{flex:1;padding:12px 14px;font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.6;color:var(--text);overflow:hidden;white-space:pre}
+.recon{position:absolute;top:32px;right:0;bottom:0;left:0;display:grid;place-items:center;padding:16px;background:var(--scrim)}
+.rbox{max-width:380px;display:flex;flex-direction:column;gap:10px;padding:18px 20px;border:1px solid var(--line);border-radius:10px;background:var(--side)}
+.rbox strong{font-size:15px;display:flex;align-items:center;gap:10px}
+.rbox p{margin:0;font-size:13.5px;line-height:1.5;color:var(--muted)}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--warnA);border-top-color:var(--warn);animation:rot 1s linear infinite;flex:none}
+@keyframes rot{to{transform:rotate(360deg)}}
+.rbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.btn{min-height:38px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:transparent;font-size:13.5px}
+.btn:hover{background:var(--hover)}
+.btn.pri{background:var(--text);color:var(--bg);border-color:var(--text)}
+.backnote{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--side);font-size:13px;line-height:1.4}
+.backnote span{flex:1}
+.sbar{height:30px;flex:none;display:flex;align-items:center;gap:16px;padding:0 6px 0 14px;font-size:12.5px;color:var(--muted);background:var(--side);border-top:1px solid var(--line);white-space:nowrap;overflow:hidden}
+.sw{display:flex;align-items:center;gap:8px;height:26px;padding:0 8px;border:none;border-radius:6px;background:transparent;color:var(--muted);font-size:12.5px}
+.sw:hover{color:var(--text)}
+.sw .tr{width:26px;height:14px;border-radius:7px;background:var(--line);position:relative;flex:none}
+.sw .tr::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--muted);transition:left .15s}
+.sw[aria-checked="true"] .tr{background:var(--focus)}
+.sw[aria-checked="true"] .tr::after{left:14px;background:var(--bg)}
+.lnk{height:26px;padding:0 8px;border:none;border-radius:6px;background:transparent;color:var(--muted);font-size:12.5px;text-decoration:underline;text-underline-offset:3px}
+.lnk:hover{color:var(--text)}
+.scrim{position:absolute;top:0;right:0;bottom:0;left:0;background:var(--scrim);display:flex;justify-content:center;align-items:flex-start;padding-top:72px}
+.pdlg{width:min(620px,92%);border:1px solid var(--line);border-radius:12px;background:var(--side);box-shadow:0 30px 70px -30px #000;overflow:hidden;display:flex;flex-direction:column}
+.pin{display:flex;align-items:center;gap:10px;padding:0 16px;height:54px;border-bottom:1px solid var(--line);color:var(--muted)}
+.pin:focus-within{box-shadow:inset 0 -2px 0 var(--focus)}
+.pin input{flex:1;height:100%;border:none;background:transparent;color:var(--text);font:inherit;font-size:16px;outline:none}
+.plist{max-height:460px;overflow-y:auto;padding:6px}
+.pgh{padding:10px 10px 4px;font-size:12.5px;color:var(--muted);font-weight:600}
+.cmd{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:0 10px;border:none;border-radius:7px;background:transparent;font-size:14px;text-align:left}
+.cmd svg{color:var(--muted);flex:none}
+.cmd:hover,.cmd.sel{background:var(--sel)}
+.cmd .pd{flex:1;min-width:0;color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pempty{margin:0;padding:18px 12px;color:var(--muted);font-size:14px}
+.pfoot{display:flex;gap:16px;align-items:center;padding:6px 8px 6px 16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.cfg{flex:1;min-width:0;display:flex}
+.cnav{width:240px;flex:none;display:flex;flex-direction:column;gap:2px;padding:14px 8px;background:var(--side);border-right:1px solid var(--line)}
+.cnav h2{margin:0 0 10px;padding:0 10px;font-size:15px;font-weight:600}
+.ci{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border:none;border-radius:7px;background:transparent;color:var(--muted);font-size:14px;text-align:left;white-space:nowrap}
+.ci:hover{background:var(--hover);color:var(--text)}
+.ci.cur{background:var(--sel);color:var(--text)}
+.cnote{margin:0;padding:0 10px;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.cmain{flex:1;min-width:0;overflow-y:auto;padding:26px 30px 30px;display:flex;flex-direction:column;gap:18px}
+.cmain h3{margin:0;font-size:20px;font-weight:600}
+.lead{margin:-8px 0 0;font-size:14px;line-height:1.55;color:var(--muted);max-width:70ch}
+.path{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--text)}
+.flds{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+.fld input,.fld select{height:40px;min-width:160px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--pane);color:var(--text);font:inherit;font-size:14px}
+.list{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lr{display:grid;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-top:1px solid var(--line);font-size:14px}
+.lr:first-child{border-top:none}
+.lr.hd{min-height:36px;font-size:12.5px;color:var(--muted);font-weight:600;background:var(--side)}
+.k3{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 110px}
+.i3{grid-template-columns:minmax(0,1.2fr) 70px minmax(0,1fr)}
+.ms3{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) 130px}
+.src{font-size:12.5px;color:var(--muted)}
+.src.mine{color:var(--focus)}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.th{display:flex;flex-direction:column;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;text-align:left}
+.th:hover{background:var(--hover)}
+.th.cur{box-shadow:0 0 0 2px var(--focus)}
+.prev{height:110px;border-radius:7px;display:flex;overflow:hidden;border:1px solid var(--line)}
+.prev .ps{width:30%}
+.prev .pp{flex:1;padding:12px;display:flex;flex-direction:column;gap:7px}
+.prev .ln{height:5px;border-radius:3px}
+.thn{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;font-weight:600;padding:0 2px}
+.thn span{font-weight:400;color:var(--muted);font-size:12.5px}
+.ico{display:inline-grid;place-items:center;width:30px;height:30px;border:1px solid var(--line);border-radius:7px}
+.code{font-family:'JetBrains Mono',monospace;font-size:13px}
+.mod{display:flex;align-items:center;gap:14px;min-height:60px;padding:8px 14px;border-top:1px solid var(--line)}
+.mod:first-child{border-top:none}
+.mod .mt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.mod .mt span{font-size:12.5px;color:var(--muted)}
+.tog{position:relative;width:44px;height:26px;flex:none;border:none;border-radius:13px;background:var(--line)}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:left .15s}
+.tog[aria-checked="true"]{background:var(--focus)}
+.tog[aria-checked="true"]::after{left:21px;background:var(--bg)}
+.err{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:10px;border:1px solid var(--warnA);background:var(--warnBg);font-size:13.5px;line-height:1.5}
+.err strong{color:var(--warn)}
+.err p{margin:0;color:var(--text)}
+.lua{padding:14px 16px;border-radius:10px;background:var(--pane);border:1px solid var(--line);font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.6;white-space:pre;overflow-x:auto;color:var(--text)}
+.sub{margin:0;font-size:15px;font-weight:600}
+.tuiw{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--pane);color:var(--text)}
+.tuib{height:34px;display:flex;align-items:center;gap:10px;padding:0 14px;font-size:13px;color:var(--muted);background:var(--side);border-bottom:1px solid var(--line)}
+.tuip{padding:16px 18px;overflow-x:auto;font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.45;white-space:pre}
+@media (max-width: 860px){
+.pg{padding:16px}
+.win{height:auto;min-height:640px}
+.side{display:none}
+.panes,.panes.one{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:none;grid-auto-rows:300px}
+.pane.a,.pane.b,.pane.c{grid-area:auto}
+.pal{min-width:0}.pal span,.pal kbd{display:none}
+.crumb{display:none}
+.cfg{flex-direction:column}
+.cnav{width:auto;flex-direction:row;overflow-x:auto;border-right:none;border-bottom:1px solid var(--line)}
+.cnav h2,.cnav .grow,.cnote{display:none}
+.cmain{padding:18px 16px}
+.k3,.i3,.ms3{grid-template-columns:minmax(0,1fr);padding:8px 14px;gap:4px}
+}
+@media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
+</style>
+</helmet>
+<div class="pg" style="{{vars}}">
+<div class="wrap">
+
+<header class="top">
+<div class="cap">
+<h1>{{cap.h}}</h1>
+<p>{{cap.p}}</p>
+</div>
+<div class="scr" role="group" aria-label="Telas do protótipo">
+<sc-for list="{{screens}}" as="sc" hint-placeholder-count="5">
+<button type="button" class="{{sc.cls}}" aria-pressed="{{sc.on}}" onClick="{{sc.go}}">{{sc.label}}</button>
+</sc-for>
+</div>
+</header>
+
+<sc-if value="{{isGui}}" hint-placeholder-val="{{ true }}">
+<div class="win">
+
+<div class="tbar">
+<button type="button" class="ibtn" aria-pressed="{{compactOn}}" aria-label="Lateral compacta" title="Lateral compacta (Ctrl+a b)" onClick="{{toggleCompact}}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v9h-11zM6.5 3.5v9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path></svg></button>
+<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3.5 15.5c0-5.6 3.4-10 8.6-10 2.1 0 3.4.7 4.4 1.8L20.5 9l-4.3 1.2c-.3 2.8-1.7 5.2-4.2 6.6l2 3.2H7.6l1.1-2.6c-2.8.2-4.6-.5-5.2-1.9z" fill="var(--text)"></path><circle cx="12.6" cy="9.4" r="1.1" fill="var(--side)"></circle></svg>
+<span class="brand">Hrafn</span>
+<span class="crumb">{{crumb}}</span>
+<div class="grow"></div>
+<button type="button" class="pal" onClick="{{openPalette}}">
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM10 10l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
+<span>Buscar comando, aba ou máquina</span>
+<kbd>Ctrl+Shift+P</kbd>
+</button>
+<button type="button" class="{{gearCls}}" aria-label="Personalizar" onClick="{{openConfig}}">
+<svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.93 6.68L14.62 6.95L14.62 9.05L12.93 9.32L12.42 10.55L13.42 11.94L11.94 13.42L10.55 12.42L9.32 12.93L9.05 14.62L6.95 14.62L6.68 12.93L5.45 12.42L4.06 13.42L2.58 11.94L3.58 10.55L3.07 9.32L1.38 9.05L1.38 6.95L3.07 6.68L3.58 5.45L2.58 4.06L4.06 2.58L5.45 3.58L6.68 3.07L6.95 1.38L9.05 1.38L9.32 3.07L10.55 3.58L11.94 2.58L13.42 4.06L12.42 5.45ZM10.3 8a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 0 1 4.6 0z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"></path></svg>
+</button>
+</div>
+
+<div class="body">
+
+<sc-if value="{{showWork}}" hint-placeholder-val="{{ true }}">
+<nav class="{{sideCls}}" style="{{sideStyle}}" aria-label="Abas da sessão">
+<div class="srow">
+<button type="button" class="sess" aria-expanded="{{sessOpenStr}}" aria-label="Trocar de sessão" onClick="{{toggleSess}}">
+<span class="schip" style="{{sessChip}}" aria-hidden="true">{{sessIni}}</span>
+<strong>{{sessName}}</strong>
+<span class="k">{{sessMeta}}</span>
+<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+</button>
+<button type="button" class="ibtn gtog" aria-pressed="{{byMachOn}}" aria-label="Agrupar abas por máquina" title="{{gtogTip}}" onClick="{{toggleGroupBy}}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h10v4.5H3zM3 9h10v4.5H3zM5.5 4.8h.5M5.5 11.3h.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+</div>
+<sc-if value="{{sessOpen}}" hint-placeholder-val="{{ false }}">
+<div class="spop" aria-label="Sessões">
+<sc-for list="{{sessGroups}}" as="sg" hint-placeholder-count="3">
+<div class="sgh"><span class="dot" style="{{sg.dot}}"></span>{{sg.title}}</div>
+<sc-for list="{{sg.items}}" as="si" hint-placeholder-count="2">
+<button type="button" class="{{si.cls}}" aria-current="{{si.cur}}" onClick="{{si.pick}}"><span class="schip" style="{{si.chip}}" aria-hidden="true">{{si.code}}</span><span class="tl">{{si.name}}</span><span class="sm">{{si.meta}}</span></button>
+</sc-for>
+</sc-for>
+<div class="snew">
+<div class="sgh">Nova sessão em</div>
+<div class="snb">
+<sc-for list="{{newIn}}" as="ni" hint-placeholder-count="3"><button type="button" class="btn sm" onClick="{{ni.pick}}">{{ni.name}}</button></sc-for>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="4">
+<div class="grp">
+<div class="gh">
+<sc-if value="{{g.isMachine}}" hint-placeholder-val="{{ false }}"><span class="dot" style="{{g.dot}}"></span></sc-if>
+<sc-if value="{{g.isProgram}}" hint-placeholder-val="{{ true }}"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="{{g.icon}}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if>
+<span>{{g.title}}</span>
+<span class="n">{{g.count}}</span>
+<button type="button" class="gadd" aria-label="{{g.addLabel}}" title="{{g.addLabel}}" onClick="{{g.add}}"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></button>
+</div>
+<sc-for list="{{g.tabs}}" as="tab" hint-placeholder-count="2">
+<div class="trow">
+<button type="button" class="{{tab.cls}}" aria-current="{{tab.cur}}" title="{{tab.tip}}" onClick="{{tab.pick}}">
+<svg class="ti" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="{{tab.icon}}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+<sc-if value="{{tab.remote}}" hint-placeholder-val="{{ false }}"><span class="tdot" style="{{tab.dot}}"></span></sc-if>
+<span class="tl">{{tab.label}}</span>
+<sc-if value="{{tab.remote}}" hint-placeholder-val="{{ false }}"><span class="mtag" style="{{tab.mstyle}}">{{tab.machine}}</span></sc-if>
+<sc-if value="{{tab.showAgent}}" hint-placeholder-val="{{ false }}"><span class="{{tab.agCls}}" title="{{tab.agent}}"><i style="{{tab.agDot}}"></i><span class="sr">{{tab.agent}}</span></span></sc-if>
+</button>
+<button type="button" class="tx" aria-label="{{tab.closeLabel}}" title="{{tab.closeLabel}}" onClick="{{tab.close}}"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></button>
+<sc-if value="{{tab.confirming}}" hint-placeholder-val="{{ false }}">
+<div class="tconf" role="alert">
+<p>{{tab.confirmText}}</p>
+<div class="rbtns"><button type="button" class="btn sm" onClick="{{tab.cancelClose}}">Cancelar</button><button type="button" class="btn sm danger" onClick="{{tab.doClose}}">Fechar aba</button></div>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</sc-for>
+<div class="grow"></div>
+<div class="mfoot">
+<button type="button" class="mnew" aria-label="Nova aba" title="Nova aba (Ctrl+a c)" onClick="{{newTabQuick}}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></button>
+<div class="sswitch" role="group" aria-label="Sessões">
+<sc-for list="{{sessList}}" as="sl" hint-placeholder-count="4">
+<button type="button" class="{{sl.cls}}" aria-current="{{sl.cur}}" aria-label="{{sl.tip}}" title="{{sl.tip}}" onClick="{{sl.pick}}"><span class="schip" style="{{sl.chip}}">{{sl.code}}</span></button>
+</sc-for>
+</div>
+</div>
+<div class="machines">
+<div class="mh">Máquinas</div>
+<sc-for list="{{machines}}" as="m" hint-placeholder-count="3">
+<div class="mrow"><span class="dot" style="{{m.dot}}"></span><span>{{m.name}}</span><span class="ms" style="{{m.sstyle}}">{{m.state}}</span></div>
+</sc-for>
+<button type="button" class="add" onClick="{{openMachines}}">Adicionar máquina</button>
+</div>
+</nav>
+
+<div class="{{panesCls}}">
+<sc-for list="{{panes}}" as="p" hint-placeholder-count="3">
+<section class="{{p.cls}}" aria-label="{{p.aria}}">
+<div class="ph">
+<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="{{p.icon}}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+<span class="pt">{{p.title}}</span>
+<span class="chip" style="{{p.chip}}"><span class="dot" style="{{p.dot}}"></span>{{p.machine}}</span>
+<span class="cwd">{{p.cwd}}</span>
+<span class="grow"></span>
+<sc-if value="{{p.showAgent}}" hint-placeholder-val="{{ false }}"><span class="{{p.agCls}}"><i style="{{p.agDot}}"></i>{{p.agent}}</span></sc-if>
+</div>
+<pre class="term" style="{{p.dim}}">{{p.text}}</pre>
+<sc-if value="{{p.back}}" hint-placeholder-val="{{ false }}">
+<div class="backnote" role="status"><span>{{p.backText}}</span><button type="button" class="btn" onClick="{{dismissBack}}">Ok</button></div>
+</sc-if>
+<sc-if value="{{p.recon}}" hint-placeholder-val="{{ false }}">
+<div class="recon" role="status">
+<div class="rbox">
+<strong><span class="spin" aria-hidden="true"></span>Reconectando a servidor-ifba</strong>
+<p>O SSH caiu há 23 s. O {{p.title}} continua rodando lá, e a tela volta do ponto onde parou.</p>
+<p>Tentativa 3. A próxima em 4 s. Os outros painéis seguem normais.</p>
+<div class="rbtns"><button type="button" class="btn pri" onClick="{{simBack}}">Tentar agora</button></div>
+</div>
+</div>
+</sc-if>
+</section>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{isConfig}}" hint-placeholder-val="{{ false }}">
+<div class="cfg">
+<nav class="cnav" aria-label="Seções da personalização">
+<h2>Personalizar</h2>
+<sc-for list="{{cfgNav}}" as="c" hint-placeholder-count="5">
+<button type="button" class="{{c.cls}}" aria-current="{{c.cur}}" onClick="{{c.go}}">
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="{{c.icon}}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+{{c.label}}
+</button>
+</sc-for>
+<div class="grow"></div>
+<p class="cnote">Tudo aqui vive em ~/.config/hrafn e recarrega na hora. A interface padrão também é feita de mods Lua.</p>
+</nav>
+<div class="cmain">
+
+<sc-if value="{{cfgAtalhos}}" hint-placeholder-val="{{ true }}">
+<h3>Atalhos</h3>
+<p class="lead">Cada atalho chama um comando da mesma lista que a paleta, a CLI e os mods usam. Os seus ficam em <span class="path">~/.config/hrafn/atalhos.lua</span>.</p>
+<div class="flds">
+<label class="fld">Tecla prefixo<input type="text" value="Ctrl+a"></label>
+<label class="fld">Buscar atalho<input type="search" placeholder="comando ou tecla"></label>
+</div>
+<div class="list" role="table" aria-label="Atalhos">
+<div class="lr hd k3" role="row"><span role="columnheader">Comando</span><span role="columnheader">Atalho</span><span role="columnheader">Origem</span></div>
+<sc-for list="{{keys}}" as="k" hint-placeholder-count="8">
+<div class="lr k3" role="row"><span role="cell">{{k.cmd}}</span><span role="cell"><kbd>{{k.keys}}</kbd></span><span role="cell" class="{{k.srcCls}}">{{k.src}}</span></div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{cfgTemas}}" hint-placeholder-val="{{ false }}">
+<h3>Temas</h3>
+<p class="lead">Escolha um tema e a janela muda na hora. Os temas ficam em <span class="path">~/.config/hrafn/temas</span>, e dá para importar um tema do Ghostty.</p>
+<div class="themes">
+<sc-for list="{{themes}}" as="th" hint-placeholder-count="3">
+<button type="button" class="{{th.cls}}" aria-pressed="{{th.on}}" onClick="{{th.pick}}">
+<div class="prev"><div class="ps" style="{{th.ps}}"></div><div class="pp" style="{{th.pp}}">
+<sc-for list="{{th.lines}}" as="ln" hint-placeholder-count="4"><div class="ln" style="{{ln.st}}"></div></sc-for>
+</div></div>
+<div class="thn">{{th.name}}<span>{{th.note}}</span></div>
+</button>
+</sc-for>
+</div>
+<p class="sub">Terminal</p>
+<div class="flds">
+<label class="fld">Fonte<input type="text" value="JetBrains Mono"></label>
+<label class="fld">Tamanho<input type="number" value="13"></label>
+<label class="fld">Cursor<select><option>Bloco</option><option>Barra</option><option>Sublinhado</option></select></label>
+<button type="button" class="btn">Importar tema do Ghostty</button>
+</div>
+</sc-if>
+
+<sc-if value="{{cfgIcones}}" hint-placeholder-val="{{ false }}">
+<h3>Ícones dos programas</h3>
+<p class="lead">O Hrafn olha o programa em primeiro plano de cada aba e escolhe o ícone e a pasta da lateral. As regras ficam em <span class="path">~/.config/hrafn/programas.lua</span>.</p>
+<div class="list" role="table" aria-label="Regras de programas">
+<div class="lr hd i3" role="row"><span role="columnheader">Programa</span><span role="columnheader">Ícone</span><span role="columnheader">Pasta na lateral</span></div>
+<sc-for list="{{icons}}" as="ic" hint-placeholder-count="6">
+<div class="lr i3" role="row"><span role="cell" class="code">{{ic.prog}}</span><span role="cell"><span class="ico"><svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="{{ic.iconName}}"><path d="{{ic.icon}}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></span><span role="cell">{{ic.group}}</span></div>
+</sc-for>
+</div>
+<div class="flds"><button type="button" class="btn">Adicionar regra</button></div>
+</sc-if>
+
+<sc-if value="{{cfgMods}}" hint-placeholder-val="{{ false }}">
+<h3>Mods Lua</h3>
+<p class="lead">Cada mod é um arquivo em <span class="path">~/.config/hrafn/mods</span>. Os que vêm com o Hrafn podem ser copiados e mudados como qualquer outro.</p>
+<sc-if value="{{modErr}}" hint-placeholder-val="{{ true }}">
+<div class="err" role="alert">
+<strong>git-no-cabecalho.lua parou na linha 18</strong>
+<p>attempt to index a nil value (field 'repo'). O Hrafn segue com a última versão que funcionou e tenta de novo quando você salvar.</p>
+<div class="rbtns"><button type="button" class="btn">Abrir no editor</button></div>
+</div>
+</sc-if>
+<div class="list">
+<sc-for list="{{mods}}" as="md" hint-placeholder-count="5">
+<div class="mod">
+<div class="mt">{{md.name}}<span>{{md.desc}}</span></div>
+<button type="button" class="tog" role="switch" aria-checked="{{md.on}}" aria-label="{{md.aria}}" onClick="{{md.toggle}}"></button>
+</div>
+</sc-for>
+</div>
+<p class="sub">Exemplo de mod</p>
+<pre class="lua">{{luaSample}}</pre>
+</sc-if>
+
+<sc-if value="{{cfgMaquinas}}" hint-placeholder-val="{{ false }}">
+<h3>Máquinas</h3>
+<p class="lead">Cada máquina é um nome e um destino SSH, salvos em <span class="path">~/.config/hrafn/maquinas.toml</span>. Em redes diferentes, o Tailscale leva o SSH até lá.</p>
+<div class="list" role="table" aria-label="Máquinas">
+<div class="lr hd ms3" role="row"><span role="columnheader">Nome</span><span role="columnheader">Destino SSH</span><span role="columnheader">Estado</span></div>
+<sc-for list="{{machineRows}}" as="mr" hint-placeholder-count="3">
+<div class="lr ms3" role="row"><span role="cell">{{mr.name}}</span><span role="cell" class="code">{{mr.dest}}</span><span role="cell" style="{{mr.sstyle}}">{{mr.state}}</span></div>
+</sc-for>
+</div>
+<p class="sub">Adicionar máquina</p>
+<div class="flds">
+<label class="fld">Nome<input type="text" placeholder="raspberry"></label>
+<label class="fld">Destino SSH<input type="text" placeholder="usuario@host"></label>
+<button type="button" class="btn pri">Testar e adicionar</button>
+</div>
+</sc-if>
+
+</div>
+</div>
+</sc-if>
+
+</div>
+
+<div class="sbar">
+<span>{{connSummary}}</span>
+<span>Prefixo Ctrl+a</span>
+<div class="grow"></div>
+<button type="button" class="lnk" onClick="{{toggleDrop}}">{{dropLabel}}</button>
+<button type="button" class="sw" role="switch" aria-checked="{{agentsOn}}" onClick="{{toggleAgents}}"><span class="tr" aria-hidden="true"></span>Status de agentes</button>
+</div>
+
+<sc-if value="{{isPaleta}}" hint-placeholder-val="{{ false }}">
+<div class="scrim">
+<div class="pdlg" role="dialog" aria-modal="true" aria-label="Paleta de comandos">
+<label class="pin">
+<svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM10 10l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
+<span class="sr">Buscar comando</span>
+<input type="text" value="{{q}}" onInput="{{onQ}}" placeholder="Digite um comando, uma aba ou uma máquina">
+</label>
+<div class="plist">
+<sc-for list="{{pgroups}}" as="pg" hint-placeholder-count="3">
+<div class="pgh">{{pg.title}}</div>
+<sc-for list="{{pg.items}}" as="c" hint-placeholder-count="3">
+<button type="button" class="{{c.cls}}" onClick="{{c.run}}">
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="{{c.icon}}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+<span>{{c.label}}</span>
+<span class="pd">{{c.detail}}</span>
+<kbd>{{c.keys}}</kbd>
+</button>
+</sc-for>
+</sc-for>
+<sc-if value="{{pEmpty}}" hint-placeholder-val="{{ false }}"><p class="pempty">Nenhum comando com essas letras. Tente outra palavra.</p></sc-if>
+</div>
+<div class="pfoot"><span>Enter executa</span><span>Esc fecha</span><div class="grow"></div><button type="button" class="btn" onClick="{{closePalette}}">Fechar</button></div>
+</div>
+</div>
+</sc-if>
+
+</div>
+</sc-if>
+
+<sc-if value="{{isTui}}" hint-placeholder-val="{{ false }}">
+<div class="tuiw">
+<div class="tuib">Ghostty: hrafn attach hrafn-dev</div>
+<pre class="tuip" aria-label="Prévia do cliente TUI">{{tui}}</pre>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+const START = 'paleta';
+const IC = {
+  shell: 'M3 5l3 3-3 3M8 11h5',
+  bubble: 'M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z',
+  braces: 'M6 2.5C4 2.5 5 7 3 8c2 1 1 5.5 3 5.5M10 2.5c2 0 1 4.5 3 5.5-2 1-1 5.5-3 5.5',
+  box: 'M2 5l6-3 6 3v6l-6 3-6-3zM2 5l6 3 6-3M8 8v6',
+  pulse: 'M1.5 8h3l2-4 3 8 2-4h3',
+  lines: 'M3 4h10M3 8h10M3 12h6',
+  plus: 'M8 3v10M3 8h10',
+  splitV: 'M2.5 3h11v10h-11zM8 3v10',
+  splitH: 'M2.5 3h11v10h-11zM2.5 8h11',
+  server: 'M3 2.5h10v4.5H3zM3 9h10v4.5H3zM5.5 4.8h.5M5.5 11.3h.5',
+  refresh: 'M13 8a5 5 0 1 1-1.5-3.5M13 2.5V5h-2.5',
+  theme: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM8 2v12',
+  grid: 'M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z',
+  doc: 'M4 2h6l2.5 2.5V14H4zM6 7h4.5M6 10h4.5',
+  key: 'M1.5 4.5h13v7h-13zM4 7h1M7 7h1M10 7h2M5 9.5h6',
+  gear: 'M12.93 6.68L14.62 6.95L14.62 9.05L12.93 9.32L12.42 10.55L13.42 11.94L11.94 13.42L10.55 12.42L9.32 12.93L9.05 14.62L6.95 14.62L6.68 12.93L5.45 12.42L4.06 13.42L2.58 11.94L3.58 10.55L3.07 9.32L1.38 9.05L1.38 6.95L3.07 6.68L3.58 5.45L2.58 4.06L4.06 2.58L5.45 3.58L6.68 3.07L6.95 1.38L9.05 1.38L9.32 3.07L10.55 3.58L11.94 2.58L13.42 4.06L12.42 5.45ZM10.3 8a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 0 1 4.6 0z',
+  folder: 'M2 4h4l1.5 1.5H14v7H2z'
+};
+const THEMES = {
+  corvo: { name: 'Corvo', note: 'padrão, escuro', dark: true, bg: '#15171A', side: '#1B1E22', pane: '#101214', line: '#2C3036', text: '#E4E6E9', muted: '#9AA0A8', focus: '#A9C7E8', hover: '#22262B', sel: '#2A3038', warn: '#E0A24E', scrim: 'rgba(16,18,20,0.74)' },
+  geada: { name: 'Geada', note: 'escuro e frio', dark: true, bg: '#111A20', side: '#16212A', pane: '#0C1418', line: '#243440', text: '#E2EDF4', muted: '#90A4B2', focus: '#86D0E6', hover: '#1C2A34', sel: '#22394A', warn: '#E6A85A', scrim: 'rgba(10,18,22,0.74)' },
+  papel: { name: 'Papel', note: 'claro', dark: false, bg: '#F1F0EC', side: '#E7E5E0', pane: '#FBFAF7', line: '#D2CFC8', text: '#1D1F22', muted: '#585D65', focus: '#2C5A88', hover: '#DEDBD5', sel: '#D3DAE2', warn: '#9A5B12', scrim: 'rgba(241,240,236,0.80)' }
+};
+const MN = { local: 'este pc', ifba: 'servidor-ifba', note: 'notebook' };
+const SHELL = [
+  '$ cargo build -p hrafnd',
+  '   Compiling ghostty-vt',
+  '   Compiling portable-pty',
+  '   Compiling hrafn-proto v0.1.0',
+  '   Compiling hrafnd v0.1.0',
+  '    Finished dev profile in 38.4s',
+  '',
+  '$ hrafn ls',
+  'SESSÃO      ABAS  MÁQUINAS',
+  'hrafn-dev   7     este pc, servidor-ifba, notebook',
+  'estudos     2     este pc',
+  '',
+  '$ hrafn send notebook:claude "rode os testes"',
+  '$ █'
+].join('\n');
+const HTOP = [
+  '  CPU [||||||||            34%]',
+  '  Mem [||||||        2.3G/8.0G]',
+  '  Load 0.71 0.64 0.52',
+  '',
+  '    PID USER  CPU%  CMD',
+  '    812 caio   1.2  hrafn-runtime',
+  '    901 caio   9.8  postgres',
+  '   1022 caio   6.1  node api/server.js',
+  '   1107 caio   0.4  nginx'
+].join('\n');
+const AGENT = [
+  '> revise o protocolo do hrafnd',
+  '',
+  '  Li crates/hrafn-proto/src/lib.rs',
+  '  e src/frame.rs.',
+  '',
+  '  Achei 2 pontos no controle de',
+  '  crédito. Posso mudar o frame?',
+  '',
+  '  [s] sim   [n] não'
+].join('\n');
+const CARGO = ['[Running \'cargo check\']', '    Checking hrafn-client v0.1.0', '    Finished dev profile in 2.1s', '[Finished running. Exit status: 0]', '', '[Running \'cargo check\']', '    Checking hrafn-gui v0.1.0', '    Finished dev profile in 3.4s', '[Finished running. Exit status: 0]'].join('\n');
+const CODEX = ['> escreva testes para a reconexão do holder', '', '  criando crates/hrafn-holder/tests/reconexao.rs', '  rodando cargo test -p hrafn-holder', '', '  test desde_n_reenvia_o_que_faltou ... ok', '  test snapshot_quando_perdeu_demais ... ok', '  test credito_zero_pausa_o_canal ... rodando'].join('\n');
+const DOCS = ['> documente os comandos da CLI', '', '  Escrevi docs/cli.md com hrafn ls,', '  attach, send, read e connect.', '', '  Pronto. 1 arquivo novo.'].join('\n');
+const LOGS = ['12:04:31 GET  /api/turmas            200  14ms', '12:04:33 GET  /api/alunos?turma=3    200  22ms', '12:04:40 POST /api/notas             201  31ms', '12:04:52 GET  /api/turmas            200  12ms', '12:05:07 GET  /api/horarios          200  18ms', '12:05:11 POST /api/frequencia        201  27ms'].join('\n');
+const RUST = ['$ rustlings', '', 'Progress: 24/94', '', 'Compiling exercises/06_move_semantics/move_semantics3.rs', 'error[E0382]: borrow of moved value: `vec0`', '', '$ rustlings hint move_semantics3'].join('\n');
+const DEPLOY = ['$ git pull', 'Already up to date.', '$ sudo systemctl restart api', '$ systemctl status api --no-pager', '  api.service - API das turmas', '     Active: active (running)', '$ \u2588'].join('\n');
+const EXP = ['$ cargo run --example hello_world', '    Finished dev profile in 1.9s', '     Running target/debug/examples/hello_world', '$ \u2588'].join('\n');
+const TABS = {
+  workspace: { label: 'workspace', group: 'shell', m: 'local', multi: true },
+  cargo: { label: 'cargo watch', group: 'shell', m: 'local', icon: IC.box, prog: 'cargo watch', cwd: '~/hrafn', text: CARGO },
+  claude: { label: 'revisar protocolo', group: 'claude', m: 'note', icon: IC.bubble, prog: 'claude', cwd: '~/hrafn', text: AGENT, agent: 'wait' },
+  docs: { label: 'documentar a CLI', group: 'claude', m: 'local', icon: IC.bubble, prog: 'claude', cwd: '~/hrafn', text: DOCS, agent: 'done' },
+  codex: { label: 'testes do holder', group: 'codex', m: 'local', icon: IC.braces, prog: 'codex', cwd: '~/hrafn', text: CODEX, agent: 'work' },
+  htop: { label: 'htop', group: 'mon', m: 'ifba', icon: IC.pulse, prog: 'htop', cwd: '~', text: HTOP },
+  logs: { label: 'logs da api', group: 'mon', m: 'ifba', icon: IC.lines, prog: 'journalctl', cwd: '/srv/api', text: LOGS },
+  rust: { label: 'rustlings', group: 'shell', m: 'local', icon: IC.shell, prog: 'rustlings', cwd: '~/estudos/rustlings', text: RUST },
+  livro: { label: 'livro de Rust', group: 'shell', m: 'local', icon: IC.lines, prog: 'mdbook', cwd: '~/estudos/book', text: '$ mdbook serve\n[INFO] Serving on: http://localhost:3000' },
+  deploy: { label: 'deploy', group: 'shell', m: 'ifba', icon: IC.shell, prog: 'shell', cwd: '/srv/api', text: DEPLOY },
+  exp: { label: 'exemplos do gpui', group: 'shell', m: 'note', icon: IC.box, prog: 'cargo run', cwd: '~/gpui-exemplos', text: EXP }
+};
+const SESS = {
+  'hrafn-dev': { m: 'local', code: 'HD', c: ['#8FB3DE', '#2F5E93'], tabs: ['workspace', 'cargo', 'claude', 'docs', 'codex', 'htop', 'logs'] },
+  estudos: { m: 'local', code: 'ES', c: ['#B49BD8', '#6A4C9C'], tabs: ['rust', 'livro'] },
+  servidor: { m: 'ifba', code: 'SV', c: ['#D88FA0', '#9A3F55'], tabs: ['deploy', 'htop', 'logs'] },
+  experimentos: { m: 'note', code: 'EX', c: ['#9CC48A', '#4D7A3A'], tabs: ['exp'] }
+};
+const GROUPS = [['shell', 'Shell', IC.shell], ['claude', 'Claude Code', IC.bubble], ['codex', 'Codex', IC.braces], ['mon', 'Monitor', IC.pulse]];
+const CAPS = {
+  principal: { h: 'Janela principal', p: 'Uma aba com painéis de três máquinas. A lateral agrupa as abas por programa ou, pelo ícone ao lado da sessão, por máquina, e cada painel mostra em que máquina roda. O menu de sessão no topo lista as sessões pela máquina padrão de cada uma. O status de agentes fica desligado até você ligar na barra de baixo.' },
+  paleta: { h: 'Paleta de comandos', p: 'Ctrl+Shift+P abre a mesma lista de comandos dos atalhos, da CLI e dos mods. Digite para filtrar e clique num comando para ver o que ele faz.' },
+  reconectando: { h: 'Reconectando', p: 'O SSH com o servidor-ifba caiu. Só aquele painel espera; quando a conexão volta, a saída continua do byte onde parou.' },
+  config: { h: 'Personalização', p: 'Atalhos, temas, ícones por programa, mods Lua e máquinas, cada um num arquivo em ~/.config/hrafn. Troque o tema para ver a janela mudar.' },
+  tui: { h: 'TUI', p: 'A mesma sessão dentro do terminal, com a tecla prefixo do tmux. É a vista secundária; o GUI é o foco.' }
+};
+const SCREENS = [['principal', 'Janela'], ['paleta', 'Paleta'], ['reconectando', 'Reconexão'], ['config', 'Personalização'], ['tui', 'TUI']];
+const norm = (x) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      screen: START, tab: 'workspace', agents: START === 'reconectando', theme: 'corvo',
+      recon: START === 'reconectando', back: false, q: START === 'paleta' ? 'máq' : '',
+      sess: 'hrafn-dev', sessOpen: false, groupBy: 'programa', cfg: 'atalhos', mods: { abas: true, status: true, paleta: true, git: true }
+    };
+  }
+  renderVals() {
+    const s = this.state;
+    const t = Object.assign({}, THEMES[s.theme]);
+    t.warnA = t.warn + '59'; t.warnBg = t.warn + '1A';
+    const vars = ['bg', 'side', 'pane', 'line', 'text', 'muted', 'focus', 'hover', 'sel', 'warn', 'warnA', 'warnBg', 'scrim'].map((k) => '--' + k + ':' + t[k]).join(';') + ';color-scheme:' + (s.theme === 'papel' ? 'light' : 'dark');
+    const MC = { local: t.muted, ifba: t.dark ? '#6FBFAE' : '#2B7466', note: t.dark ? '#D2A45E' : '#8A5E17' };
+    const mstate = (k) => (k === 'local' ? 'local' : (k === 'ifba' && s.recon ? 'reconectando' : 'conectada'));
+    const mdot = (k) => (mstate(k) === 'reconectando' ? 'background:transparent;box-shadow:inset 0 0 0 2px ' + t.warn : 'background:' + MC[k]);
+    const AG = {
+      work: { label: 'trabalhando', cls: 'ag work', color: t.focus },
+      wait: { label: 'esperando você', cls: 'ag', color: t.text },
+      done: { label: 'terminou', cls: 'ag', color: t.muted }
+    };
+    const go = (patch) => () => this.setState(patch);
+
+    const screens = SCREENS.map(([k, label]) => ({
+      label, cls: s.screen === k ? 'on' : '', on: s.screen === k ? 'true' : 'false',
+      go: go({ screen: k, back: false, recon: k === 'reconectando' ? true : (k === 'principal' ? false : s.recon), tab: k === 'reconectando' ? 'workspace' : s.tab, sess: k === 'reconectando' ? 'hrafn-dev' : s.sess, sessOpen: false })
+    }));
+
+    const closeTab = (id) => () => {
+      const list = SESS[s.sess].tabs; const i = list.indexOf(id);
+      if (i >= 0) list.splice(i, 1);
+      const next = s.tab === id ? (list[Math.max(0, i - 1)] || list[0]) : s.tab;
+      this.setState({ tab: next, closing: null, made: (s.made || 0) + 1 });
+    };
+    const tabObj = (id) => {
+      const d = TABS[id]; const cur = s.tab === id;
+      const busy = d.multi || d.prog !== 'shell';
+      const what = d.multi ? 'Os painéis desta aba têm programas rodando, que serão encerrados.' : 'O ' + d.prog + ' está rodando e será encerrado.'; const ag = s.agents && d.agent ? AG[d.agent] : null;
+      const rec = mstate(d.m) === 'reconectando';
+      return {
+        label: d.label, cls: 'tab' + (cur ? ' cur' : ''), cur: cur ? 'page' : 'false',
+        pick: go({ tab: id, screen: (s.screen === 'config' || s.screen === 'paleta') ? 'principal' : s.screen }),
+        remote: d.m !== 'local', machine: MN[d.m], mstyle: 'color:' + (rec ? t.warn : MC[d.m]),
+        icon: d.icon || IC.grid, dot: mdot(d.m), tip: d.label + (d.m !== 'local' ? ' em ' + MN[d.m] : ''),
+        closeLabel: 'Fechar aba ' + d.label,
+        close: SESS[s.sess].tabs.length < 2 ? go({}) : (busy ? go({ closing: id }) : closeTab(id)),
+        confirming: s.closing === id, confirmText: 'Fechar ' + d.label + '? ' + what,
+        cancelClose: go({ closing: null }), doClose: closeTab(id),
+        showAgent: !!ag, agent: ag ? ag.label : '', agCls: ag ? ag.cls : 'ag', agDot: ag ? 'background:' + ag.color : ''
+      };
+    };
+    const NEWP = { shell: ['shell', 'shell', IC.shell], claude: ['claude', 'claude', IC.bubble], codex: ['codex', 'codex', IC.braces], mon: ['htop', 'htop', IC.pulse] };
+    const addTab = (g, m) => () => {
+      const n = (s.made || 0) + 1; const id = 'nova' + n; const p = NEWP[g] || NEWP.shell;
+      TABS[id] = { label: p[0] + ' ' + (n + 1), group: g, m, icon: p[2], prog: p[1], cwd: '~', text: (p[1] === 'shell' ? '' : '$ ' + p[1] + '\n') + '$ \u2588' };
+      SESS[s.sess].tabs.push(id);
+      this.setState({ tab: id, made: n, screen: (s.screen === 'config' || s.screen === 'paleta') ? 'principal' : s.screen });
+    };
+    const scol = (n) => SESS[n].c[t.dark ? 0 : 1];
+    const smeta = (n) => {
+      const ms = new Set(); SESS[n].tabs.forEach((id) => (TABS[id].multi ? ['local', 'ifba', 'note'] : [TABS[id].m]).forEach((m) => ms.add(m)));
+      const k = SESS[n].tabs.length;
+      return ms.size > 1 ? ms.size + ' máquinas' : k + (k === 1 ? ' aba' : ' abas');
+    };
+    const chip = (n) => 'background:' + scol(n) + ';color:' + t.bg;
+    const nchip = (n) => s.compact ? chip(n) : 'background:' + t.sel + ';color:' + t.text;
+    const pickSess = (n) => go({ sess: n, tab: SESS[n].tabs[0], sessOpen: false, closing: null, screen: s.screen === 'config' ? 'principal' : s.screen });
+    const sessList = Object.keys(SESS).map((n) => ({ code: SESS[n].code, name: n, tip: n + ', ' + smeta(n) + ', máquina padrão ' + MN[SESS[n].m], chip: chip(n), cur: s.sess === n ? 'true' : 'false', cls: 'sw1' + (s.sess === n ? ' cur' : ''), pick: pickSess(n) }));
+    const sessTabs = SESS[s.sess].tabs;
+    const byM = s.groupBy === 'maquina';
+    const groups = (byM
+      ? [['multi', 'Várias máquinas'], ['local', MN.local], ['ifba', MN.ifba], ['note', MN.note]].map(([k, title]) => {
+          const ids = sessTabs.filter((id) => (k === 'multi' ? TABS[id].multi : !TABS[id].multi && TABS[id].m === k));
+          return { title, add: addTab('shell', k === 'multi' ? SESS[s.sess].m : k), addLabel: 'Nova aba em ' + title, keep: k !== 'multi', isMachine: k !== 'multi', isProgram: false, dot: k === 'multi' ? '' : mdot(k), icon: IC.grid, count: String(ids.length), tabs: ids.map(tabObj).map((x) => Object.assign(x, { remote: false })) };
+        })
+      : GROUPS.map(([g, title, icon]) => {
+          const ids = sessTabs.filter((id) => TABS[id].group === g);
+          return { title, icon, add: addTab(g, SESS[s.sess].m), addLabel: 'Nova aba em ' + title, keep: g === 'shell', isMachine: false, isProgram: true, dot: '', count: String(ids.length), tabs: ids.map(tabObj) };
+        })).filter((g) => g.tabs.length || g.keep);
+    const sessGroups = ['local', 'ifba', 'note'].map((k) => ({
+      title: 'Máquina padrão: ' + MN[k], dot: mdot(k),
+      items: Object.keys(SESS).filter((n) => SESS[n].m === k).map((n) => ({
+        name: n, code: SESS[n].code, chip: nchip(n), meta: smeta(n), cls: 'si' + (s.sess === n ? ' cur' : ''), cur: s.sess === n ? 'true' : 'false',
+        pick: pickSess(n)
+      }))
+    })).filter((g) => g.items.length);
+    const newIn = ['local', 'ifba', 'note'].map((k) => ({ name: MN[k], pick: go({ sessOpen: false }) }));
+    const machines = ['local', 'ifba', 'note'].map((k) => ({ name: MN[k], dot: mdot(k), state: mstate(k), sstyle: mstate(k) === 'reconectando' ? 'color:' + t.warn : '' }));
+
+    const paneObj = (p) => {
+      const rec = s.recon && p.m === 'ifba'; const back = s.back && p.m === 'ifba';
+      const ag = s.agents && p.agent ? AG[p.agent] : null;
+      const col = rec ? t.warn : (p.m === 'local' ? t.muted : MC[p.m]);
+      return {
+        cls: 'pane ' + p.area + (p.focus ? ' focus' : ''), aria: p.prog + ', ' + MN[p.m], icon: p.icon, title: p.prog,
+        machine: MN[p.m], chip: 'background:' + (p.m === 'local' ? t.hover : MC[p.m] + '24') + ';color:' + col, dot: mdot(p.m),
+        cwd: p.cwd, text: p.text, dim: rec ? 'opacity:.3' : '', recon: rec, back,
+        backText: 'Reconectado ao servidor-ifba. O que o ' + p.prog + ' escreveu durante a queda já está na tela.',
+        showAgent: !!ag, agent: ag ? ag.label : '', agCls: ag ? ag.cls : 'ag', agDot: ag ? 'background:' + ag.color : ''
+      };
+    };
+    const cur = TABS[s.tab];
+    const paneDefs = cur.multi ? [
+      { area: 'a', prog: 'shell', icon: IC.shell, m: 'local', cwd: '~/hrafn', text: SHELL, focus: true },
+      { area: 'b', prog: 'htop', icon: IC.pulse, m: 'ifba', cwd: '~', text: HTOP },
+      { area: 'c', prog: 'claude', icon: IC.bubble, m: 'note', cwd: '~/hrafn', text: AGENT, agent: 'wait' }
+    ] : [{ area: 'a', prog: cur.prog, icon: cur.icon, m: cur.m, cwd: cur.cwd, text: cur.text, agent: cur.agent, focus: true }];
+    const panes = paneDefs.map(paneObj);
+
+    const CMDS = [
+      ['Sessões', 'Trocar de sessão', Object.keys(SESS).join(', '), 'Ctrl+a s', IC.folder, 'sess'],
+      ['Sessões', 'Nova sessão em outra máquina', 'abas novas abrem nessa máquina', '', IC.server, 'sess'],
+      ['Abas', 'Nova aba', '', 'Ctrl+a c', IC.plus, null],
+      ['Abas', 'Lateral compacta', 'só ícones, como no Zen', 'Ctrl+a b', 'M2.5 3.5h11v9h-11zM6.5 3.5v9', 'compact'],
+      ['Abas', 'Fechar aba', 'pede confirmação se algo estiver rodando', 'Ctrl+a x', 'M4 4l8 8M12 4l-8 8', null],
+      ['Abas', 'Renomear aba', TABS[s.tab].label, 'Ctrl+a ,', IC.shell, null],
+      ['Abas', 'Nova pasta de abas', 'agrupa abas na lateral', '', IC.folder, null],
+      ['Painéis', 'Dividir painel ao lado', '', 'Ctrl+a %', IC.splitV, null],
+      ['Painéis', 'Dividir painel abaixo', '', 'Ctrl+a "', IC.splitH, null],
+      ['Painéis', 'Abrir painel em outra máquina', 'escolhe a máquina e o programa', 'Ctrl+a m', IC.server, null],
+      ['Máquinas', 'Ir para a máquina servidor-ifba', '2 abas', '', IC.server, 'ifba'],
+      ['Máquinas', 'Ir para a máquina notebook', '1 aba', '', IC.server, 'note'],
+      ['Máquinas', 'Reconectar todas as máquinas', '', 'Ctrl+a R', IC.refresh, 'reconnect'],
+      ['Máquinas', 'Adicionar máquina', 'nome e destino SSH', '', IC.plus, 'machines'],
+      ['Aparência', 'Trocar tema', 'agora: ' + t.name, '', IC.theme, 'themes'],
+      ['Aparência', s.agents ? 'Esconder status de agentes' : 'Mostrar status de agentes', 'extra, desligado por padrão', 'Ctrl+a g', IC.bubble, 'agents'],
+      ['Extensões', 'Recarregar mods Lua', '~/.config/hrafn/mods', 'Ctrl+a r', IC.doc, null],
+      ['Extensões', 'Abrir personalização', 'atalhos, temas, ícones e mods', 'Ctrl+,', IC.gear, 'config']
+    ];
+    const run = (a) => () => {
+      if (a === 'config') this.setState({ screen: 'config', cfg: 'atalhos' });
+      else if (a === 'themes') this.setState({ screen: 'config', cfg: 'temas' });
+      else if (a === 'machines') this.setState({ screen: 'config', cfg: 'maquinas' });
+      else if (a === 'compact') this.setState({ screen: 'principal', compact: !s.compact });
+      else if (a === 'sess') this.setState({ screen: 'principal', sessOpen: true });
+      else if (a === 'agents') this.setState({ agents: !s.agents, screen: 'principal' });
+      else if (a === 'reconnect') this.setState({ recon: false, back: s.recon, screen: 'principal' });
+      else if (a === 'ifba') this.setState({ sess: 'hrafn-dev', tab: 'htop', screen: 'principal' });
+      else if (a === 'note') this.setState({ sess: 'hrafn-dev', tab: 'claude', screen: 'principal' });
+      else this.setState({ screen: 'principal' });
+    };
+    const nq = norm(s.q.trim());
+    const hits = CMDS.filter((c) => !nq || norm(c[0] + ' ' + c[1] + ' ' + c[2]).includes(nq));
+    const pgroups = [];
+    hits.forEach((c, i) => {
+      let g = pgroups.find((x) => x.title === c[0]);
+      if (!g) { g = { title: c[0], items: [] }; pgroups.push(g); }
+      g.items.push({ label: c[1], detail: c[2], keys: c[3], icon: c[4], cls: 'cmd' + (i === 0 ? ' sel' : ''), run: run(c[5]) });
+    });
+
+    const cfgNav = [['atalhos', 'Atalhos', IC.key], ['temas', 'Temas', IC.theme], ['icones', 'Ícones dos programas', IC.grid], ['mods', 'Mods Lua', IC.doc], ['maquinas', 'Máquinas', IC.server]]
+      .map(([k, label, icon]) => ({ label, icon, cls: 'ci' + (s.cfg === k ? ' cur' : ''), cur: s.cfg === k ? 'page' : 'false', go: go({ cfg: k }) }));
+    const keys = [
+      ['Nova aba', 'Ctrl+a c', 'padrão'], ['Fechar aba', 'Ctrl+a x', 'padrão'], ['Lateral compacta', 'Ctrl+a b', 'padrão'], ['Dividir painel ao lado', 'Ctrl+a %', 'padrão'], ['Dividir painel abaixo', 'Ctrl+a "', 'padrão'],
+      ['Abrir painel em outra máquina', 'Ctrl+a m', 'padrão'], ['Ir para a aba 1 a 9', 'Alt+1 a Alt+9', 'seu'],
+      ['Paleta de comandos', 'Ctrl+Shift+P', 'padrão'], ['Recarregar mods Lua', 'Ctrl+a r', 'padrão'], ['Status de agentes', 'Ctrl+a g', 'padrão']
+    ].map(([cmd, k, src]) => ({ cmd, keys: k, src, srcCls: 'src' + (src === 'seu' ? ' mine' : '') }));
+    const themes = Object.keys(THEMES).map((k) => {
+      const T = THEMES[k];
+      return {
+        name: T.name, note: T.note, cls: 'th' + (s.theme === k ? ' cur' : ''), on: s.theme === k ? 'true' : 'false', pick: go({ theme: k }),
+        ps: 'background:' + T.side, pp: 'background:' + T.pane,
+        lines: [['70%', T.text], ['45%', T.muted], ['85%', T.muted], ['30%', T.focus]].map(([w, c]) => ({ st: 'width:' + w + ';background:' + c }))
+      };
+    });
+    const icons = [['claude', IC.bubble, 'bolha', 'Claude Code'], ['codex', IC.braces, 'chaves', 'Codex'], ['cargo, bacon', IC.box, 'caixa', 'Shell'],
+      ['htop, btop', IC.pulse, 'pulso', 'Monitor'], ['journalctl, tail -f', IC.lines, 'linhas', 'Monitor'], ['qualquer outro', IC.shell, 'prompt', 'Shell']]
+      .map(([prog, icon, iconName, group]) => ({ prog, icon, iconName, group }));
+    const modDefs = [
+      ['abas', 'abas-laterais', 'A lateral com as pastas de abas. Vem com o Hrafn.'],
+      ['status', 'barra-de-status', 'Máquinas, prefixo e o interruptor de agentes. Vem com o Hrafn.'],
+      ['paleta', 'paleta', 'A paleta de comandos. Vem com o Hrafn.'],
+      ['agentes', 'status-de-agentes', 'Lê o OSC 7501 e marca as abas. Vem desligado.'],
+      ['git', 'git-no-cabecalho.lua', 'Seu. Mostra o branch no cabeçalho do painel.']
+    ];
+    const mods = modDefs.map(([k, name, desc]) => {
+      const on = k === 'agentes' ? s.agents : s.mods[k];
+      return {
+        name, desc, on: on ? 'true' : 'false', aria: 'Ligar ' + name,
+        toggle: () => (k === 'agentes' ? this.setState({ agents: !s.agents }) : this.setState({ mods: Object.assign({}, s.mods, { [k]: !s.mods[k] }) }))
+      };
+    });
+    const luaSample = [
+      '-- ~/.config/hrafn/mods/maquina-no-titulo.lua',
+      'hrafn.on("painel.foco", function(painel)',
+      '  hrafn.janela.titulo(painel.maquina .. ": " .. painel.programa)',
+      'end)'
+    ].join('\n');
+    const machineRows = [['local', 'local'], ['ifba', 'caio@servidor-ifba'], ['note', 'caio@notebook (pelo Tailscale)']]
+      .map(([k, dest]) => ({ name: MN[k], dest, state: mstate(k), sstyle: mstate(k) === 'reconectando' ? 'color:' + t.warn : '' }));
+
+    const pad = (x, w) => (x.length > w ? x.slice(0, w) : x + ' '.repeat(w - x.length));
+    const bar = (title, w) => { const h = '─ ' + title + ' '; return h + '─'.repeat(Math.max(0, w - h.length)); };
+    const L = SHELL.split('\n');
+    const RT = s.recon ? ['', '  reconectando a servidor-ifba', '  tentativa 3, a próxima em 4 s', '', '  a tela volta de onde parou'] : HTOP.split('\n');
+    const RB = AGENT.split('\n');
+    const LW = 58, RW = 42, H = 19, TOP = 9, rows = [];
+    rows.push('┌' + bar('shell  este pc', LW) + '┬' + bar('htop  servidor-ifba' + (s.recon ? '  reconectando' : ''), RW) + '┐');
+    for (let i = 0; i < H; i++) {
+      const left = '│' + pad(' ' + (L[i] || ''), LW);
+      if (i === TOP) rows.push(left + '├' + bar('claude  notebook' + (s.agents ? '  esperando você' : ''), RW) + '┤');
+      else rows.push(left + '│' + pad(' ' + ((i < TOP ? RT[i] : RB[i - TOP - 1]) || ''), RW) + '│');
+    }
+    rows.push('└' + '─'.repeat(LW) + '┴' + '─'.repeat(RW) + '┘');
+    rows.push(' hrafn-dev  Shell: 1 workspace*  2 cargo watch   Claude Code: 3 revisar  4 docs');
+    rows.push('            Codex: 5 testes   Monitor: 6 htop  7 logs' + ' '.repeat(16) + 'Ctrl+a ? ajuda');
+    rows.push(' máquinas: este pc, servidor-ifba ' + (s.recon ? '(reconectando)' : '(ok)') + ', notebook (ok)');
+    const tui = rows.join('\n');
+
+    const isGui = s.screen !== 'tui';
+    return {
+      vars, cap: CAPS[s.screen], screens,
+      isGui, isTui: !isGui, isPaleta: s.screen === 'paleta', isConfig: s.screen === 'config', showWork: s.screen !== 'config',
+      crumb: s.screen === 'config' ? 'Personalização' : s.sess + ' / ' + cur.label,
+      gearCls: 'ibtn' + (s.screen === 'config' ? ' on' : ''),
+      openPalette: go({ screen: 'paleta' }), closePalette: go({ screen: 'principal' }),
+      openConfig: go({ screen: s.screen === 'config' ? 'principal' : 'config' }),
+      openMachines: go({ screen: 'config', cfg: 'maquinas' }),
+      sideCls: 'side' + (s.compact ? ' mini' : ''), compactOn: s.compact ? 'true' : 'false', toggleCompact: go({ compact: !s.compact, sessOpen: false }), sessIni: SESS[s.sess].code, sessChip: nchip(s.sess), sideStyle: '--sc:' + scol(s.sess), sessList, newTabQuick: addTab('shell', SESS[s.sess].m),
+      sessName: s.sess, sessMeta: smeta(s.sess), sessOpen: s.sessOpen, sessOpenStr: s.sessOpen ? 'true' : 'false',
+      toggleSess: go({ sessOpen: !s.sessOpen }), sessGroups, newIn,
+      byProgCls: byM ? '' : 'on', byProgOn: byM ? 'false' : 'true', byMachCls: byM ? 'on' : '', byMachOn: byM ? 'true' : 'false',
+      toggleGroupBy: go({ groupBy: byM ? 'programa' : 'maquina' }), gtogTip: byM ? 'Abas agrupadas por máquina. Clique para agrupar por programa.' : 'Agrupar abas por máquina',
+      byProg: go({ groupBy: 'programa' }), byMach: go({ groupBy: 'maquina' }),
+      groups, machines, panes, panesCls: 'panes' + (cur.multi ? '' : ' one'),
+      simBack: go({ recon: false, back: true }), dismissBack: go({ back: false }),
+      connSummary: s.recon ? '2 de 3 máquinas conectadas, 1 reconectando' : '3 máquinas conectadas',
+      dropLabel: s.recon ? 'Simular volta do SSH' : 'Simular queda do SSH',
+      toggleDrop: go(s.recon ? { recon: false, back: true } : { recon: true, back: false }),
+      agentsOn: s.agents ? 'true' : 'false', toggleAgents: go({ agents: !s.agents }),
+      q: s.q, onQ: (e) => this.setState({ q: e && e.target ? e.target.value : '' }), pgroups, pEmpty: hits.length === 0,
+      cfgNav, cfgAtalhos: s.cfg === 'atalhos', cfgTemas: s.cfg === 'temas', cfgIcones: s.cfg === 'icones', cfgMods: s.cfg === 'mods', cfgMaquinas: s.cfg === 'maquinas',
+      keys, themes, icons, mods, modErr: s.mods.git, luaSample, machineRows, tui
+    };
+  }
+}
+
+</script>
+</body>
+</html>

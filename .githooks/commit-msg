@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+arquivo="$1"
+
+# Só o usuário pode constar como autor: nada de co-autoria nem menções a agente ou IA.
+if grep -vE '^#' "$arquivo" | grep -qiE '^(co-authored-by|claude-session):|generated with|noreply@anthropic\.com|\b(claude|claude code|ia|ai|agente)\b.*(gerou|generated|co-author)'; then
+  echo "Mensagem rejeitada: só o usuário pode constar como autor." >&2
+  echo "Remova Co-Authored-By, Claude-Session e qualquer menção a agente ou IA." >&2
+  exit 1
+fi

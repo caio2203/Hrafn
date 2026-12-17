@@ -1,0 +1,31 @@
+# Regras de dependencias externas, versionadas. Verificadas em todo PR (cargo deny check).
+# Regras entre crates internas ficam em arquitetura.toml.
+
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+# Cada biblioteca pesada so entra pela crate indicada (arquitetura-hrafn.md).
+# "wrappers" lista as unicas crates que podem depender da proibida; qualquer outra falha.
+# As entradas abaixo ainda nao existem no grafo: passam a valer quando forem adicionadas.
+deny = [
+  { name = "gpui",       wrappers = ["hrafn-gui"], reason = "GPUI so em hrafn-gui" },
+  { name = "ratatui",    wrappers = ["hrafn"], reason = "ratatui so em hrafn" },
+  { name = "ghostty-vt", wrappers = ["hrafn-emu"], reason = "emulador so em hrafn-emu" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
