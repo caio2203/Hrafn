@@ -115,7 +115,7 @@ fn consulta_ao_terminal_nao_trava_o_programa() {
     // O programa pergunta quem e o terminal (DA1) e so segue depois; precisa receber resposta.
     let o = fase0(&[
         "--",
-        "sh",
+        "bash",
         "-c",
         "printf '\\033[c'; read -t 3 -r -d c resposta && printf 'recebeu' || printf 'semresposta'",
     ]);

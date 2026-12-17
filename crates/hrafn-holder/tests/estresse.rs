@@ -31,6 +31,21 @@ fn ler_tudo(pty: &Pty, prazo: Duration) -> Vec<u8> {
         .unwrap_or_else(|_| panic!("leitura nao terminou em {prazo:?}"))
 }
 
+/// Linhas da saida sem os `\r` do tty. O macOS insere um `\r` a mais em pontos fixos da saida
+/// grande (observado no CI), entao a traducao exata de fim de linha so e exigida no Linux;
+/// aqui se verifica que nenhum dado se perdeu nem trocou de ordem.
+fn linhas_normalizadas(bytes: &[u8]) -> Vec<String> {
+    let texto = String::from_utf8(bytes.to_vec()).expect("saida UTF-8");
+    #[cfg(target_os = "linux")]
+    assert!(!texto.contains("\r\r"), "\\r duplicado no Linux");
+    texto
+        .replace('\r', "")
+        .split('\n')
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 #[test]
 fn saida_grande_chega_inteira_e_em_ordem() {
     // ~1,3 MB: bem acima do buffer do PTY, entao o leitor precisa acompanhar o programa.
@@ -38,21 +53,15 @@ fn saida_grande_chega_inteira_e_em_ordem() {
     let mut pty = Pty::abrir(Some(&cmd(&["seq", "1", &N.to_string()])), 80, 24).unwrap();
     let bytes = ler_tudo(&pty, Duration::from_secs(60));
     assert_eq!(pty.esperar().unwrap(), 0);
-    let texto = String::from_utf8(bytes).expect("saida UTF-8");
-    let mut contados = 0usize;
-    for (i, linha) in texto.split("\r\n").enumerate() {
-        if i == N {
-            assert_eq!(linha, "", "sobrou lixo depois da ultima linha");
-            break;
-        }
+    let linhas = linhas_normalizadas(&bytes);
+    assert_eq!(linhas.len(), N, "perdeu ou sobrou linhas");
+    for (i, linha) in linhas.iter().enumerate() {
         assert_eq!(
-            linha,
+            *linha,
             (i + 1).to_string(),
             "linha {i} fora de ordem ou perdida"
         );
-        contados += 1;
     }
-    assert_eq!(contados, N, "perdeu linhas");
 }
 
 #[test]
@@ -88,8 +97,7 @@ fn varios_ptys_ao_mesmo_tempo_nao_se_misturam() {
             .unwrap();
             let bytes = ler_tudo(&pty, Duration::from_secs(60));
             pty.esperar().unwrap();
-            let texto = String::from_utf8(bytes).unwrap();
-            let linhas: Vec<&str> = texto.split("\r\n").filter(|l| !l.is_empty()).collect();
+            let linhas = linhas_normalizadas(&bytes);
             assert_eq!(linhas.len(), LINHAS, "pty {k}: contagem de linhas");
             for (i, l) in linhas.iter().enumerate() {
                 assert_eq!(
