@@ -12,6 +12,23 @@ fn cmd(args: &[&str]) -> Vec<String> {
     args.iter().map(|s| (*s).to_string()).collect()
 }
 
+/// Abre um PTY tentando de novo por ate 15 s se o sistema recusar por falta de recurso.
+/// O runner de macOS do CI recusou `openpty` (erro -6) com varios PTYs abertos ao mesmo tempo;
+/// os PTYs dos outros testes terminam em milissegundos, entao esperar libera vaga. Se o erro
+/// persistir apos o prazo, o teste falha mostrando o ultimo erro.
+fn abrir_com_tentativas(args: &[&str]) -> Pty {
+    let inicio = std::time::Instant::now();
+    loop {
+        match Pty::abrir(Some(&cmd(args)), 80, 24) {
+            Ok(pty) => return pty,
+            Err(_) if inicio.elapsed() < Duration::from_secs(15) => {
+                thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => panic!("nao foi possivel abrir o PTY em 15 s: {e:?}"),
+        }
+    }
+}
+
 /// Le tudo ate o fim de arquivo, com prazo para o teste nunca travar a suite.
 fn ler_tudo(pty: &Pty, prazo: Duration) -> Vec<u8> {
     let mut leitor = pty.leitor().unwrap();
@@ -89,12 +106,7 @@ fn varios_ptys_ao_mesmo_tempo_nao_se_misturam() {
     for k in 0..PTYS {
         threads.push(thread::spawn(move || {
             let formato = format!("T{k}_%g");
-            let mut pty = Pty::abrir(
-                Some(&cmd(&["seq", "-f", &formato, "1", &LINHAS.to_string()])),
-                80,
-                24,
-            )
-            .unwrap();
+            let mut pty = abrir_com_tentativas(&["seq", "-f", &formato, "1", &LINHAS.to_string()]);
             let bytes = ler_tudo(&pty, Duration::from_secs(60));
             pty.esperar().unwrap();
             let linhas = linhas_normalizadas(&bytes);
