@@ -159,6 +159,9 @@ dependencies = [
  "hrafn-emu",
  "hrafn-holder",
  "hrafn-proto",
+ "libc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
