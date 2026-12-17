@@ -6,7 +6,8 @@ mod comum;
 
 use comum::{processo_existe, HolderDeTeste};
 use hrafn_holder::proto::{Comando, Evento, VERSAO};
-use hrafn_holder::servidor::TAIL_BYTES;
+/// Valor fixo de proposito: se a constante da biblioteca mudar, o teste precisa falhar.
+const TAIL_BYTES: usize = 1_048_576;
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
@@ -241,7 +242,14 @@ fn binario_sobrevive_ao_cliente_e_aceita_nova_conexao() {
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
     assert!(
-        matches!(c2.fluxo.read(&mut b), Ok(0) | Err(_)),
+        match c2.fluxo.read(&mut b) {
+            Ok(n) => n == 0,
+            // Prazo estourado significa que a conexao NAO foi fechada.
+            Err(e) => !matches!(
+                e.kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+            ),
+        },
         "a conexao antiga deveria ter sido fechada"
     );
     let lista3 = c3.listar();
