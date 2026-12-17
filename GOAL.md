@@ -33,3 +33,14 @@ Cada fase só termina quando o "Pronto quando" do plano for demonstrado em build
 ## Regra do loop
 
 O trabalho só termina quando a linha de chegada da fase em andamento for cruzada e registrada aqui.
+
+## Fases concluídas
+
+### Fase 0: emulador e PTY fora de qualquer janela (concluída em 17/12/2026)
+
+Critério do plano: o binário mostra o prompt do shell lido da grade, e `cargo build` funciona do zero.
+
+- Demonstrado em build real: o binário `fase0` (em `hrafnd`) abre o shell num PTY, passa a saída pelo emulador (`hrafn-emu`, sobre o `libghostty-vt` 1.3.2 vendorizado) e imprime a grade; com o shell do dono a grade mostrou o prompt. Build do zero em diretório limpo: sem erros.
+- Validado pelo client agent (container sem rede e sem código-fonte, `validacao/rodar.sh`) sobre o artefato do CI do commit `ea3ce3d`: 8 casos PASSOU (4 de fumaça e 4 da Fase 0), 0 FALHOU, 3 casos da Fase 1 PENDENTES.
+- Testes além do CI: corpus de saída real de programas com golden, fuzz com 30 mil iterações por propriedade, estresse do PTY (saída de 1,3 MB, 30 PTYs concorrentes, vazamento de descritores e zumbis), validados por mutação; comparação entre as duas versões do Ghostty em 20 mil entradas (ver `docs/ligacao-ghostty.md`).
+- Fora do escopo desta fase e em aberto: Windows (Fase 1), os 6 casos de canto do emulador sem consenso e estilo nas células (quando o TUI precisar).
