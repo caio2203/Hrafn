@@ -134,7 +134,10 @@ dependencies = [
 name = "hrafn-holder"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "portable-pty",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

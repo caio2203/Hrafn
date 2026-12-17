@@ -30,6 +30,19 @@ Adaptado do herdr-core (commit 0a7e36a): crates/ghostty-vt/src/lib.rs ganhou `pa
 portados de crates/ghostty-vt/src/lib.rs do herdr-core. Alteracoes: sem o parametro `reflow`, sem a
 tela primaria escondida sob a alternativa (precisaria de snapshot e restore), erros em `Result`.
 
+Adaptado do herdr-core (commit 0a7e36a): crates/hrafn-holder/src/proto.rs reimplementa o formato de
+quadros e a divisao de mensagens de crates/herdr-core/src/holder_proto.rs, com tipos, numeracao e
+mensagens proprios; nenhum codigo foi copiado.
+
+Adaptado do herdr-core (commit 0a7e36a): crates/hrafn-holder/src/servidor.rs reimplementa a ideia de
+crates/herdr-core/src/holder.rs e holder/output.rs (holder que segura os PTYs, saida com offset
+absoluto, um daemon por vez), sem a fila com marcas d'agua: usa uma cauda circular de 1 MiB e cursor
+por conexao, so com threads e `std`. Nenhum codigo foi copiado.
+
+Adaptado do herdr-core (commit 0a7e36a): crates/hrafn-holder/src/destacar.rs e `subir_limite_de_descritores`
+em servidor.rs partem de `spawn_detached` e `raise_nofile_limit` de crates/herdr-core/src/platform/unix.rs.
+Alteracoes: sem log em arquivo nem limpeza de ambiente, devolve o processo filho e espera o socket abrir.
+
 --------------------------------------------------------------------------------
 Ghostty / libghostty-vt (https://github.com/ghostty-org/ghostty), MIT License
 --------------------------------------------------------------------------------
