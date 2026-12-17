@@ -23,6 +23,9 @@ Origem: commit fc0f99a5 (2026-12-05) do repositorio herdr.
 O herdr-core (https://github.com/herdrdev/herdr-core, Apache License 2.0) e usado como
 referencia de projeto; se codigo dele for copiado, o arquivo recebe aviso proprio aqui.
 
+Adaptado do herdr-core (commit 0a7e36a): crates/hrafn-proto/src/quadro.rs reimplementa o formato
+de quadros e as constantes de crates/herdr-core/src/wire.rs, com tipos de quadro proprios.
+
 --------------------------------------------------------------------------------
 Ghostty / libghostty-vt (https://github.com/ghostty-org/ghostty), MIT License
 --------------------------------------------------------------------------------
