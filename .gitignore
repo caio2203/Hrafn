@@ -1,2 +1,12 @@
 /target
 validacao/relatorios/
+
+# Configuracao local de agentes de IA: fica so na maquina do dono, nao sobe ao repositorio.
+/.claude/
+/CLAUDE.md
+/AGENTS.md
+/.cursor/
+/.cursorrules
+/.windsurfrules
+/.aider*
+/.hermes/
