@@ -1,0 +1,3 @@
+negrito verm laranja true fim
+--
+cursor=0,1

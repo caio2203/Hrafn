@@ -97,3 +97,40 @@ fn programa_inexistente_e_erro() {
     let o = fase0(&["--", "/nao/existe/hrafn"]);
     assert_eq!(o.status.code(), Some(1));
 }
+
+#[test]
+fn saida_grande_mostra_o_fim_da_rolagem() {
+    let o = fase0(&["--limite-s", "30", "--", "seq", "1", "100000"]);
+    assert!(o.status.success());
+    let texto = saida(&o);
+    assert!(texto.trim_end().ends_with("100000"), "grade: {texto:?}");
+    assert!(
+        texto.starts_with("99978\n"),
+        "primeira linha da grade: {texto:?}"
+    );
+}
+
+#[test]
+fn consulta_ao_terminal_nao_trava_o_programa() {
+    // O programa pergunta quem e o terminal (DA1) e so segue depois; precisa receber resposta.
+    let o = fase0(&[
+        "--",
+        "bash",
+        "-c",
+        "printf '\\033[c'; read -t 3 -r -d c resposta && printf 'recebeu' || printf 'semresposta'",
+    ]);
+    assert!(o.status.success());
+    assert!(saida(&o).contains("recebeu"), "grade: {:?}", saida(&o));
+}
+
+#[test]
+fn limite_de_tempo_encerra_programa_que_nao_termina() {
+    let inicio = std::time::Instant::now();
+    let o = fase0(&["--limite-s", "1", "--", "sleep", "30"]);
+    assert!(o.status.success());
+    assert!(
+        inicio.elapsed() < std::time::Duration::from_secs(10),
+        "demorou {:?}",
+        inicio.elapsed()
+    );
+}

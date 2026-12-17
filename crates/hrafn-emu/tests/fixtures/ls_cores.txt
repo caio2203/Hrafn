@@ -1,0 +1,13 @@
+/usr/share/licenses/Box2D:
+total 4
+drwxr-xr-x. 1 root root    14 Apr 22  2026 .
+drwxr-xr-x. 1 root root 29660 Dec 16 15:48 ..
+-rw-r--r--. 1 root root  1066 Feb 21  2023 LICENSE
+
+/usr/share/licenses/bzip2:
+total 4
+drwxr-xr-x. 1 root root    14 Apr 22  2026 .
+drwxr-xr-x. 1 root root 29660 Dec 16 15:48 ..
+-rw-r--r--. 1 root root  1896 Jul 13  2019 LICENSE
+--
+cursor=0,11
