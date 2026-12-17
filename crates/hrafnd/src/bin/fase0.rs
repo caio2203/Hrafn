@@ -9,11 +9,20 @@
 
 use hrafn_emu::{Emulador, GhosttyEmu};
 use hrafn_holder::Pty;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::process::ExitCode;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
+
+/// O que a thread leitora conta para o laco principal.
+enum Evento {
+    Dados(Vec<u8>),
+    /// Fim de arquivo: o programa terminou.
+    Fim,
+    /// Erro de leitura que nao e fim de arquivo.
+    Falha(String),
+}
 
 struct Opcoes {
     colunas: u16,
@@ -70,11 +79,17 @@ fn executar(op: &Opcoes) -> Result<(), String> {
     let mut leitor = pty.leitor().map_err(|e| e.to_string())?;
     let mut emu = GhosttyEmu::novo(op.colunas, op.linhas).map_err(|e| e.to_string())?;
 
-    let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    let (tx, rx) = mpsc::channel::<Evento>();
     thread::spawn(move || {
         let mut buf = [0u8; 4096];
-        while let Ok(n) = leitor.read(&mut buf) {
-            if n == 0 || tx.send(buf[..n].to_vec()).is_err() {
+        loop {
+            let evento = match leitor.read(&mut buf) {
+                Ok(0) => Evento::Fim,
+                Ok(n) => Evento::Dados(buf[..n].to_vec()),
+                Err(e) => Evento::Falha(e.to_string()),
+            };
+            let ultimo = !matches!(evento, Evento::Dados(_));
+            if tx.send(evento).is_err() || ultimo {
                 break;
             }
         }
@@ -95,24 +110,30 @@ fn executar(op: &Opcoes) -> Result<(), String> {
             restante
         };
         match rx.recv_timeout(espera) {
-            Ok(pedaco) => {
+            Ok(Evento::Dados(pedaco)) => {
                 recebeu_saida = true;
                 emu.alimentar(&pedaco);
                 // Consultas do programa ao terminal (ex.: atributos) precisam de resposta.
+                // Se o programa ja saiu, a escrita falha e isso nao deve perder a grade.
                 for resposta in emu.respostas_pendentes() {
-                    pty.escrever(&resposta).map_err(|e| e.to_string())?;
+                    let _ = pty.escrever(&resposta);
                 }
             }
-            Err(RecvTimeoutError::Timeout) => break,
-            Err(RecvTimeoutError::Disconnected) => {
+            Ok(Evento::Fim) => {
                 terminou = true;
                 break;
             }
+            Ok(Evento::Falha(motivo)) => {
+                eprintln!("fase0: erro ao ler o PTY: {motivo}");
+                break;
+            }
+            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => break,
         }
     }
 
     let grade = emu.ler_grade().map_err(|e| e.to_string())?;
-    println!("{}", grade.para_texto());
+    // Stdout fechado (ex.: `| head`) nao deve causar panico.
+    let _ = writeln!(std::io::stdout(), "{}", grade.para_texto());
 
     if !terminou {
         // Nao terminou sozinho (shell interativo ou limite de tempo): encerra a forca.

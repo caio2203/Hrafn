@@ -5,10 +5,11 @@ set -euo pipefail
 
 raiz="$(cd "$(dirname "$0")/.." && pwd)"
 trabalho="$(mktemp -d "${TMPDIR:-/tmp}/hrafn-validacao.XXXXXX")"
+trap 'rm -rf "$trabalho"' EXIT
 saida="$raiz/validacao/relatorios"
 mkdir -p "$saida"
 
-id="${1:-$(gh run list --workflow CI --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId')}"
+id="${1:-$(gh run list --workflow CI --branch "${RAMO:-main}" --status success --limit 1 --json databaseId -q '.[0].databaseId')}"
 [ -n "$id" ] || { echo "nenhuma execucao de CI bem-sucedida na main" >&2; exit 1; }
 echo "Execucao do CI: $id" >&2
 

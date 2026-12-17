@@ -1,10 +1,12 @@
 //! Grade de celulas devolvida por um [`crate::Emulador`].
 
 /// Uma celula da tela. `texto` e o grafema (pode ter varios pontos de codigo); vazio quando a
-/// celula nao tem texto, inclusive a segunda metade de um caractere largo.
+/// celula nao tem texto. `espacadora` marca a segunda metade de um caractere largo: ela ocupa
+/// lugar na grade mas nao e um espaco e nao entra no texto da linha.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Celula {
     pub texto: String,
+    pub espacadora: bool,
 }
 
 /// Tela visivel: `linhas` x `colunas` celulas, em ordem de linha, mais a posicao do cursor.
@@ -28,6 +30,9 @@ impl Grade {
         let inicio = usize::from(linha) * largura;
         let mut texto = String::new();
         for celula in &self.celulas[inicio..inicio + largura] {
+            if celula.espacadora {
+                continue;
+            }
             if celula.texto.is_empty() {
                 texto.push(' ');
             } else {
@@ -81,6 +86,13 @@ mod testes {
     #[test]
     fn linha_fora_da_grade_e_none() {
         assert_eq!(grade(2, 1, &[]).linha_como_texto(1), None);
+    }
+
+    #[test]
+    fn celula_espacadora_nao_vira_espaco_no_texto() {
+        let mut g = grade(4, 1, &["日", "", "本"]);
+        g.celulas[1].espacadora = true;
+        assert_eq!(g.linha_como_texto(0).as_deref(), Some("日本"));
     }
 
     #[test]

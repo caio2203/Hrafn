@@ -1,11 +1,15 @@
 //! Implementacao de [`Emulador`] sobre a crate `ghostty-vt`.
 
 use crate::{Celula, Emulador, ErroEmu, Grade};
+use ghostty_vt::screen::CellWide;
 use ghostty_vt::terminal::{Point, PointCoordinate};
 use ghostty_vt::{Terminal, TerminalOptions};
 
 /// Maximo de pontos de codigo lidos por celula (grafema com marcas combinantes).
 const MAX_GRAFEMA: usize = 32;
+
+/// Teto de bytes de respostas pendentes (respostas alem disso sao descartadas).
+const MAX_RESPOSTAS_BYTES: usize = 64 * 1024;
 
 fn erro<E: std::fmt::Debug>(e: E) -> ErroEmu {
     ErroEmu(format!("{e:?}"))
@@ -49,7 +53,11 @@ impl Emulador for GhosttyEmu {
         self.terminal.vt_write(bytes);
         for evento in self.terminal.events() {
             if let ghostty_vt::Event::PtyWrite(resposta) = evento {
-                self.respostas.push(resposta);
+                // Fila limitada: quem nunca drena (so usa a trait) nao enche a memoria.
+                let usado: usize = self.respostas.iter().map(Vec::len).sum();
+                if usado + resposta.len() <= MAX_RESPOSTAS_BYTES {
+                    self.respostas.push(resposta);
+                }
             }
         }
     }
@@ -69,8 +77,13 @@ impl Emulador for GhosttyEmu {
                 let ponto = Point::Active(PointCoordinate { x, y: u32::from(y) });
                 let ref_celula = self.terminal.grid_ref(ponto).map_err(erro)?;
                 let n = ref_celula.graphemes(&mut buf).map_err(erro)?;
+                let espacadora = matches!(
+                    ref_celula.cell().map_err(erro)?.wide().map_err(erro)?,
+                    CellWide::SpacerTail | CellWide::SpacerHead
+                );
                 celulas.push(Celula {
                     texto: buf[..n].iter().collect(),
+                    espacadora,
                 });
             }
         }
@@ -119,9 +132,11 @@ mod testes {
         e.alimentar("日本".as_bytes());
         let g = e.ler_grade().unwrap();
         assert_eq!(g.celulas[0].texto, "日");
+        assert!(!g.celulas[0].espacadora);
         assert_eq!(g.celulas[1].texto, "");
+        assert!(g.celulas[1].espacadora);
         assert_eq!(g.celulas[2].texto, "本");
-        assert_eq!(g.linha_como_texto(0).as_deref(), Some("日 本"));
+        assert_eq!(g.linha_como_texto(0).as_deref(), Some("日本"));
     }
 
     #[test]
@@ -161,6 +176,18 @@ mod testes {
         assert!(!respostas.is_empty(), "esperava resposta a DA1");
         assert!(respostas[0].starts_with(b"\x1b["));
         assert!(e.respostas_pendentes().is_empty(), "fila deve esvaziar");
+    }
+
+    #[test]
+    fn fila_de_respostas_tem_teto() {
+        let mut e = emu(10, 2);
+        // Cada DA1 gera uma resposta; sem drenar, a fila nao passa do teto.
+        for _ in 0..20_000 {
+            e.alimentar(b"\x1b[c");
+        }
+        let total: usize = e.respostas_pendentes().iter().map(Vec::len).sum();
+        assert!(total <= MAX_RESPOSTAS_BYTES, "fila passou do teto: {total}");
+        assert!(total > 0);
     }
 
     #[test]

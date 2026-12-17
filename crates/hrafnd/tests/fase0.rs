@@ -1,4 +1,6 @@
 //! Testes de integracao do binario `fase0`: caixa-preta, rodando o executavel de verdade.
+//! Dependem de sh, bash, stty e env: so rodam em Unix (Windows entra na Fase 1).
+#![cfg(unix)]
 
 use std::process::{Command, Output};
 
@@ -64,7 +66,12 @@ fn le_o_prompt_de_um_shell_interativo_pela_grade() {
 
 #[test]
 fn shell_padrao_mostra_algum_prompt() {
-    let o = fase0(&["--silencio-ms", "700"]);
+    // SHELL fixo para nao depender do shell nem dos arquivos de configuracao de quem roda.
+    let o = Command::new(env!("CARGO_BIN_EXE_fase0"))
+        .args(["--silencio-ms", "700"])
+        .env("SHELL", "/bin/sh")
+        .output()
+        .expect("rodar fase0");
     assert!(o.status.success());
     assert!(
         !saida(&o).trim().is_empty(),

@@ -36,7 +36,7 @@ fn tamanho(colunas: u16, linhas: u16) -> PtySize {
     }
 }
 
-/// Um programa rodando dentro de um PTY.
+/// Um programa rodando dentro de um PTY. Ao soltar o `Pty`, o programa e encerrado.
 pub struct Pty {
     master: Box<dyn MasterPty + Send>,
     filho: Box<dyn Child + Send + Sync>,
@@ -48,6 +48,14 @@ impl fmt::Debug for Pty {
         f.debug_struct("Pty")
             .field("pid", &self.filho.process_id())
             .finish_non_exhaustive()
+    }
+}
+
+impl Drop for Pty {
+    fn drop(&mut self) {
+        // Evita filho orfao e zumbi quando o Pty some por erro ou panico.
+        let _ = self.filho.kill();
+        let _ = self.filho.wait();
     }
 }
 
@@ -125,16 +133,25 @@ impl fmt::Debug for LeitorPty {
     }
 }
 
+/// Codigo de EIO no Linux e no macOS.
+#[cfg(unix)]
+const EIO: i32 = 5;
+
 impl Read for LeitorPty {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        match self.interno.read(buf) {
-            Err(e) if e.raw_os_error() == Some(5) => Ok(0),
-            outro => outro,
+        loop {
+            match self.interno.read(buf) {
+                // Sinal interrompeu a leitura: tenta de novo, nao e fim de arquivo.
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                #[cfg(unix)]
+                Err(e) if e.raw_os_error() == Some(EIO) => return Ok(0),
+                outro => return outro,
+            }
         }
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod testes {
     use super::*;
     use std::sync::mpsc;
@@ -244,9 +261,9 @@ mod testes {
 
     #[test]
     fn programa_herda_o_diretorio_atual() {
-        let mut pty = Pty::abrir(Some(&cmd(&["pwd"])), 200, 24).unwrap();
+        let mut pty = Pty::abrir(Some(&cmd(&["pwd", "-P"])), 200, 24).unwrap();
         let saida = ler_tudo(pty.leitor().unwrap());
-        let esperado = std::env::current_dir().unwrap();
+        let esperado = std::env::current_dir().unwrap().canonicalize().unwrap();
         assert_eq!(saida.trim(), esperado.to_str().unwrap());
         pty.esperar().unwrap();
     }
