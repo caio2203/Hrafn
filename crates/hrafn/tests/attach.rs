@@ -423,3 +423,128 @@ fn attach_sem_terminal_ou_em_terminal_inexistente_da_codigo_1() {
     s.esperar("terminal inexistente: t999", 0);
     assert!(s.esta_cozido());
 }
+
+/// Programa que imprime `n` linhas numeradas em ritmo lento, um marcador e espera entrada.
+fn saida_numerada(n: u32) -> String {
+    format!(
+        "for ((i=1;i<={n};i++)); do printf 'L%06d\\n' $i; if ((i % 500 == 0)); then sleep 0.2; fi; done; \
+         echo FIM-NUMERADO; read x; echo \"GOT=$x\"; sleep 120"
+    )
+}
+
+fn pids_do_hrafnd(amb: &Ambiente) -> Vec<i32> {
+    let o = std::process::Command::new("pgrep")
+        .args(["-f", "--"])
+        .arg(format!("hrafnd --dir {}", amb.dir().display()))
+        .output()
+        .expect("rodar pgrep");
+    String::from_utf8_lossy(&o.stdout)
+        .lines()
+        .filter_map(|l| l.trim().parse().ok())
+        .collect()
+}
+
+fn vivo(pid: i32) -> bool {
+    // SAFETY: kill com sinal 0 so testa a existencia.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+/// Numero da ultima linha `Lnnnnnn` da saida do attach (sem escapes).
+fn ultima_linha(s: &Sessao) -> Option<u32> {
+    let t = tira_escapes(&s.desde(0));
+    t.split(['\r', '\n'])
+        .filter_map(|l| l.strip_prefix('L')?.get(..6)?.parse().ok())
+        .next_back()
+}
+
+#[test]
+fn attach_morto_no_meio_de_saida_grande_e_novo_attach_mostra_a_tela_certa() {
+    const N: u32 = 6000;
+    let amb = Ambiente::novo();
+    let t = amb.run(&["bash", "-c", &saida_numerada(N)]);
+    let mut s = Sessao::anexar(&amb, &[], &t, tamanho(24, 80));
+    let fim = Instant::now() + PRAZO;
+    while !ultima_linha(&s).is_some_and(|n| n >= 1000) {
+        assert!(Instant::now() < fim, "a saida nao andou");
+        sleep(Duration::from_millis(20));
+    }
+    assert!(
+        ultima_linha(&s).unwrap() < N,
+        "a saida acabou antes do kill"
+    );
+    let daemon = pids_do_hrafnd(&amb);
+    assert_eq!(daemon.len(), 1, "esperava um hrafnd: {daemon:?}");
+    // SAFETY: sinal para o processo de teste que nos mesmos iniciamos.
+    unsafe { libc::kill(s.pid(), libc::SIGKILL) };
+    let _ = s.filho.wait();
+
+    // Daemon e shell seguem; a saida continua sendo consumida sem ninguem anexado.
+    assert!(vivo(daemon[0]), "o hrafnd morreu junto com o attach");
+    let tela = amb.esperar_texto(&t, "FIM-NUMERADO");
+    assert!(tela.contains(&format!("L{N:06}")), "tela:\n{tela}");
+    assert!(amb
+        .ok(&["ls"])
+        .lines()
+        .any(|l| l.starts_with(&t) && l.contains("vivo")));
+
+    // Novo attach: o snapshot traz a tela exatamente como o `read` a mostra.
+    let mut s2 = Sessao::anexar(&amb, &[], &t, tamanho(24, 80));
+    s2.esperar("FIM-NUMERADO", 0);
+    sleep(Duration::from_millis(300));
+    let visivel = tira_escapes(&s2.desde(0));
+    let linhas: Vec<&str> = tela.lines().collect();
+    for l in &linhas {
+        assert!(visivel.contains(l), "linha {l:?} ausente do snapshot");
+    }
+    let m = s2.marca();
+    s2.digitar(b"oi\r");
+    s2.esperar("GOT=oi", m);
+    s2.digitar(&[0x1c]);
+    assert_eq!(s2.esperar_saida(), 0);
+}
+
+#[test]
+fn daemon_morto_no_meio_da_saida_o_shell_sobrevive_e_a_cli_readota() {
+    const N: u32 = 6000;
+    let amb = Ambiente::novo();
+    let t = amb.run(&["bash", "-c", &saida_numerada(N)]);
+    let pid_shell: i32 = amb
+        .ok(&["ls"])
+        .lines()
+        .find(|l| l.starts_with(&t))
+        .and_then(|l| l.split_whitespace().nth(2))
+        .and_then(|p| p.parse().ok())
+        .expect("pid do shell no ls");
+    let mut s = Sessao::anexar(&amb, &[], &t, tamanho(24, 80));
+    let fim = Instant::now() + PRAZO;
+    while !ultima_linha(&s).is_some_and(|n| n >= 1000) {
+        assert!(Instant::now() < fim, "a saida nao andou");
+        sleep(Duration::from_millis(20));
+    }
+    let daemon = pids_do_hrafnd(&amb);
+    assert_eq!(daemon.len(), 1, "esperava um hrafnd: {daemon:?}");
+    // SAFETY: sinal para o hrafnd que o proprio teste fez subir.
+    unsafe { libc::kill(daemon[0], libc::SIGKILL) };
+
+    // O attach percebe a queda e sai restaurando o terminal local.
+    s.esperar_saida();
+    assert!(s.esta_cozido(), "o attach deixou o terminal em modo raw");
+    assert!(vivo(pid_shell), "o shell morreu junto com o hrafnd");
+
+    // O proximo comando sobe outro hrafnd, que adota o holder e refaz a tela.
+    let tela = amb.esperar_texto(&t, "FIM-NUMERADO");
+    assert!(tela.contains(&format!("L{N:06}")), "tela:\n{tela}");
+    let novo = pids_do_hrafnd(&amb);
+    assert_eq!(novo.len(), 1);
+    assert_ne!(novo[0], daemon[0]);
+    assert!(vivo(pid_shell));
+    amb.ok(&["send", &t, "depois"]);
+    amb.esperar_texto(&t, "GOT=depois");
+
+    let mut s2 = Sessao::anexar(&amb, &[], &t, tamanho(24, 80));
+    s2.esperar("GOT=depois", 0);
+    let visivel = tira_escapes(&s2.desde(0));
+    assert!(visivel.contains(&format!("L{N:06}")), "snapshot: {visivel}");
+    s2.digitar(&[0x1c]);
+    assert_eq!(s2.esperar_saida(), 0);
+}

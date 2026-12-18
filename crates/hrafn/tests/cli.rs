@@ -204,3 +204,26 @@ fn connect_e_uma_ponte_de_bytes() {
         sleep(Duration::from_millis(50));
     }
 }
+
+#[test]
+fn version_dos_tres_binarios_sai_com_zero_sem_efeito_colateral() {
+    let amb = Ambiente::novo();
+    let b = binarios();
+    let casos = [
+        (std::path::PathBuf::from(HRAFN), "hrafn 0.0.0"),
+        (b.hrafnd.clone(), "hrafnd 0.0.0"),
+        (b.holder.clone(), "hrafn-holder 0.0.0"),
+    ];
+    for (exe, esperado) in casos {
+        let o = std::process::Command::new(&exe)
+            .arg("--version")
+            .envs(amb.env())
+            .stdin(Stdio::null())
+            .output()
+            .expect("rodar --version");
+        assert!(o.status.success(), "{exe:?}: {:?}", o.status);
+        assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), esperado);
+    }
+    // Nenhum daemon foi iniciado: o diretorio de execucao nem existe.
+    assert!(!amb.dir().exists());
+}

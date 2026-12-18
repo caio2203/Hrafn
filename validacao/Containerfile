@@ -2,7 +2,9 @@
 # executar o binario do CI e o roteiro. Nada do repositorio e copiado para a imagem.
 FROM registry.fedoraproject.org/fedora-minimal:45
 
-RUN microdnf install -y --setopt=install_weak_deps=0 bash coreutils procps-ng \
+# python3 so para o driver de PTY (anexar.py); htop e vim-minimal (o comando `vi`) sao os
+# programas de tela cheia que o roteiro anexa e reanexa.
+RUN microdnf install -y --setopt=install_weak_deps=0 bash coreutils procps-ng python3 htop vim-minimal \
     && microdnf clean all
 
 RUN useradd --create-home cliente

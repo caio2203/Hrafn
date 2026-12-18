@@ -18,11 +18,29 @@ Requisitos: `gh` autenticado e `podman`. O relatorio vai para `validacao/relator
 - FALHOU: o caso rodou e nao confere, ou o artefato esta incompleto.
 - PENDENTE: a fase ainda nao foi implementada. Nao conta como verde: a fase so fecha sem pendentes.
 
+## Uso com binarios locais
+
+    cargo build --release --workspace
+    HRAFN_BIN_LOCAL=$PWD/target/release validacao/rodar.sh
+
+Usa os binarios desse diretorio em vez de baixar do CI e grava `relatorio-local-<commit>.md`.
+A imagem (`Containerfile`) precisa de rede na primeira construcao, para instalar `python3`,
+`htop` e `vim-minimal`; a execucao do roteiro em si roda sem rede.
+
+## O que o roteiro cobre
+
+- Fumaca: `--version` de `hrafn`, `hrafnd` e `hrafn-holder` (codigo 0 e `<nome> <versao>`);
+  o `hrafn-gui` ainda e esqueleto.
+- Fase 0: grade, cores, tamanho e prompt pelo binario `fase0`.
+- Fase 1, com `HOME`, `XDG_RUNTIME_DIR` e `TMPDIR` temporarios (0700): daemon sobe e aceita
+  `run`, `ls`, `send`, `read` e `attach`; `vi` e `htop` anexados num PTY (`anexar.py`),
+  desanexados pela tecla e reanexados, com a tela repintada pelo snapshot sem escapes crus;
+  `kill -9` do `hrafnd` nao mata o shell e o proximo comando adota o terminal.
+
 ## Limites atuais
 
-- O roteiro cobre so fumaca (os quatro binarios existem e executam). Os casos da Fase 1
-  (attach, reatar com a tela restaurada, reiniciar o daemon sem matar o shell) estao PENDENTES
-  e passam a FALHOU assim que `hrafn --version` imprimir algo, para forcar a escrita dos testes.
+- O `anexar.py` confere o texto e a ausencia de escapes crus na saida do `attach`; nao tem um
+  emulador completo para comparar a tela celula a celula (isso e feito nos testes do `hrafnd`).
 - O roteiro e escrito por quem desenvolve; a independencia vem de rodar isolado sobre o
-  artefato do CI. Quando houver interface para explorar (Fase 2), a opcao e acrescentar
+  artefato. Quando houver interface para explorar (Fase 3), a opcao e acrescentar
   exploracao automatizada no mesmo container, o que pode exigir credenciais do dono do projeto.
