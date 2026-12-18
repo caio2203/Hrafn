@@ -9,8 +9,9 @@
 //! que fica ao lado do `hrafnd` em `target/<perfil>/` (mesmo perfil, mesmo diretorio).
 #![allow(dead_code)]
 
+use hrafn_emu::{Emulador, GhosttyEmu};
 use hrafn_holder::proto as hp;
-use hrafn_proto::quadro::{self, Decodificador, DATA};
+use hrafn_proto::quadro::{self, Decodificador, CLOSE, CREDIT, DATA, RESIZE, SNAPSHOT, TAMANHO};
 use hrafn_proto::rpc::Resposta;
 use serde_json::{json, Value};
 use std::fs::File;
@@ -206,6 +207,113 @@ pub struct Cliente {
     eventos: std::collections::VecDeque<Value>,
     /// `seq` do ultimo evento entregue (ou da resposta de `eventos.assinar`).
     seq_evento: Option<u64>,
+    /// Quadros de canais de terminal que chegaram enquanto se esperava outra coisa.
+    quadros: std::collections::VecDeque<quadro::Quadro>,
+    /// Proximo canal que o daemon vai alocar: quadro dele antes da resposta do attach e erro.
+    pub prox_canal: u32,
+    pub fechada: bool,
+}
+
+/// Resultado de esperar um quadro com prazo.
+pub enum Lido {
+    Quadro(quadro::Quadro),
+    Timeout,
+    Fechada,
+}
+
+/// Soma do que `consumir` leu.
+#[derive(Default, Debug)]
+pub struct Consumo {
+    pub quadros: usize,
+    /// Bytes dos corpos de DATA e SNAPSHOT (o que gasta credito).
+    pub bytes: u64,
+    pub fechou: bool,
+}
+
+/// Emulador do lado do cliente: reconstroi a tela com TAMANHO, SNAPSHOT e DATA, como o
+/// `hrafn-client` fara.
+pub struct Visor {
+    emu: Option<GhosttyEmu>,
+    pub colunas: u16,
+    pub linhas: u16,
+    pub lider: bool,
+    /// Posicao na saida do terminal onde o visor esta (SNAPSHOT mais soma dos DATA).
+    pub seq: u64,
+    pub seq_snapshot: u64,
+    pub snapshots: usize,
+    pub tamanhos: Vec<(u16, u16, bool)>,
+    pub motivo_fim: Option<String>,
+    /// Bytes de DATA recebidos desde o ultimo SNAPSHOT.
+    pub dados: Vec<u8>,
+}
+
+impl Visor {
+    pub fn novo() -> Self {
+        Self {
+            emu: None,
+            colunas: 80,
+            linhas: 24,
+            lider: false,
+            seq: 0,
+            seq_snapshot: 0,
+            snapshots: 0,
+            tamanhos: Vec::new(),
+            motivo_fim: None,
+            dados: Vec::new(),
+        }
+    }
+
+    pub fn aplicar(&mut self, q: &quadro::Quadro) {
+        match q.tipo {
+            TAMANHO => {
+                assert_eq!(q.corpo.len(), 5, "TAMANHO deve ter 5 bytes");
+                let (c, l) = quadro::ler_dimensoes(&q.corpo).expect("TAMANHO com dimensoes");
+                self.colunas = c;
+                self.linhas = l;
+                self.lider = q.corpo[4] & 1 == 1;
+                self.tamanhos.push((c, l, self.lider));
+                if let Some(e) = self.emu.as_mut() {
+                    let _ = e.redimensionar(c, l);
+                }
+            }
+            SNAPSHOT => {
+                let (seq, bytes) = quadro::ler_snapshot(&q.corpo).expect("SNAPSHOT valido");
+                let mut e = GhosttyEmu::novo(self.colunas, self.linhas).unwrap();
+                e.alimentar(bytes);
+                drop(e.respostas_pendentes());
+                self.emu = Some(e);
+                self.seq = seq;
+                self.seq_snapshot = seq;
+                self.snapshots += 1;
+                self.dados.clear();
+            }
+            DATA => {
+                let e = self.emu.as_mut().expect("DATA antes do SNAPSHOT");
+                e.alimentar(&q.corpo);
+                drop(e.respostas_pendentes());
+                self.seq += q.corpo.len() as u64;
+                self.dados.extend_from_slice(&q.corpo);
+            }
+            CLOSE => {
+                let v: Value = serde_json::from_slice(&q.corpo).unwrap_or(Value::Null);
+                self.motivo_fim = Some(v["motivo"].as_str().unwrap_or("").to_string());
+            }
+            outro => panic!("quadro inesperado do daemon: tipo {outro}"),
+        }
+    }
+
+    pub fn tem_tela(&self) -> bool {
+        self.emu.is_some()
+    }
+
+    pub fn texto(&self) -> String {
+        self.emu
+            .as_ref()
+            .expect("sem snapshot")
+            .ler_grade()
+            .unwrap()
+            .para_texto()
+    }
 }
 
 pub fn conectar(dir: &Path) -> Cliente {
@@ -223,6 +331,9 @@ pub fn conectar(dir: &Path) -> Cliente {
         prox: 1,
         eventos: Default::default(),
         seq_evento: None,
+        quadros: Default::default(),
+        prox_canal: 1,
+        fechada: false,
     }
 }
 
@@ -250,12 +361,194 @@ impl Cliente {
         }
     }
 
+    /// Le um quadro esperando no maximo `prazo`.
+    pub fn ler_quadro_prazo(&mut self, prazo: Duration) -> Lido {
+        use std::io::Read;
+        let mut buf = [0u8; 65536];
+        self.fluxo.set_read_timeout(Some(prazo)).unwrap();
+        let r = loop {
+            match self.dec.proximo() {
+                Ok(Some(q)) => break Lido::Quadro(q),
+                Ok(None) => {}
+                Err(_) => {
+                    self.fechada = true;
+                    break Lido::Fechada;
+                }
+            }
+            match self.fluxo.read(&mut buf) {
+                Ok(0) => {
+                    self.fechada = true;
+                    break Lido::Fechada;
+                }
+                Ok(n) => self.dec.empurrar(&buf[..n]),
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    break Lido::Timeout
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {
+                    self.fechada = true;
+                    break Lido::Fechada;
+                }
+                Err(e) => panic!("erro lendo do hrafnd: {e}"),
+            }
+        };
+        self.fluxo
+            .set_read_timeout(Some(Duration::from_secs(20)))
+            .unwrap();
+        r
+    }
+
+    /// Proximo quadro de canal de terminal (eventos que chegam no meio ficam guardados).
+    pub fn proximo_canal(&mut self, prazo: Duration) -> Lido {
+        if let Some(q) = self.quadros.pop_front() {
+            return Lido::Quadro(q);
+        }
+        loop {
+            match self.ler_quadro_prazo(prazo) {
+                Lido::Quadro(q) if q.canal == 0 => {
+                    let v: Value = serde_json::from_slice(&q.corpo).expect("JSON");
+                    assert_eq!(v["method"], "evento", "canal 0 inesperado: {v}");
+                    self.eventos.push_back(v["params"].clone());
+                }
+                outro => return outro,
+            }
+        }
+    }
+
+    pub fn enviar_quadro(&mut self, canal: u32, tipo: u8, corpo: &[u8]) {
+        self.enviar_bruto(&quadro::codificar(canal, tipo, corpo));
+    }
+    pub fn enviar_dados(&mut self, canal: u32, bytes: &[u8]) {
+        self.enviar_quadro(canal, DATA, bytes);
+    }
+    pub fn enviar_credito(&mut self, canal: u32, n: u32) {
+        self.enviar_quadro(canal, CREDIT, &quadro::corpo_credito(n));
+    }
+    pub fn enviar_resize(&mut self, canal: u32, c: u16, l: u16) {
+        self.enviar_quadro(canal, RESIZE, &quadro::corpo_resize(c, l));
+    }
+    pub fn enviar_close(&mut self, canal: u32) {
+        self.enviar_quadro(canal, CLOSE, &[]);
+    }
+
+    /// `terminal.attach` exigindo sucesso. Devolve `(canal, resposta)`.
+    pub fn attach(&mut self, terminal: &str, colunas: u16, linhas: u16) -> (u32, Value) {
+        let v = self.ok(
+            "terminal.attach",
+            json!({"terminal": terminal, "colunas": colunas, "linhas": linhas}),
+        );
+        let canal = v["canal"].as_u64().expect("canal") as u32;
+        assert_eq!(
+            canal, self.prox_canal,
+            "canais sao sequenciais a partir de 1"
+        );
+        self.prox_canal = canal + 1;
+        assert_eq!(v["modo"], "snapshot");
+        (canal, v)
+    }
+
+    /// `terminal.detach` exigindo sucesso; descarta o que ja tinha chegado daquele canal.
+    pub fn detach(&mut self, canal: u32) {
+        self.ok("terminal.detach", json!({ "canal": canal }));
+        self.quadros.retain(|q| q.canal != canal);
+    }
+
+    /// Le quadros e entrega a `f` ate `max` quadros, ou ate ficar `silencio` sem nenhum, ou ate
+    /// um CLOSE (que tambem e entregue). Com `creditar`, repoe o credito do que consumiu.
+    pub fn consumir_com(
+        &mut self,
+        silencio: Duration,
+        max: usize,
+        creditar: bool,
+        mut f: impl FnMut(&quadro::Quadro),
+    ) -> Consumo {
+        let mut c = Consumo::default();
+        while c.quadros < max {
+            match self.proximo_canal(silencio) {
+                Lido::Quadro(q) => {
+                    c.quadros += 1;
+                    f(&q);
+                    if q.tipo == DATA || q.tipo == SNAPSHOT {
+                        c.bytes += q.corpo.len() as u64;
+                        if creditar {
+                            self.enviar_credito(q.canal, q.corpo.len() as u32);
+                        }
+                    }
+                    if q.tipo == CLOSE {
+                        c.fechou = true;
+                        break;
+                    }
+                }
+                Lido::Timeout => break,
+                Lido::Fechada => {
+                    c.fechou = true;
+                    break;
+                }
+            }
+        }
+        c
+    }
+
+    /// Como `consumir_com`, aplicando tudo num visor (so do `canal`; os outros sao ignorados).
+    pub fn consumir(
+        &mut self,
+        canal: u32,
+        v: &mut Visor,
+        silencio: Duration,
+        max: usize,
+        creditar: bool,
+    ) -> Consumo {
+        self.consumir_com(silencio, max, creditar, |q| {
+            if q.canal == canal {
+                v.aplicar(q);
+            }
+        })
+    }
+
+    /// Consome ate o visor ter `trecho` na tela, ou estoura `prazo`.
+    pub fn esperar_no_visor(&mut self, canal: u32, v: &mut Visor, trecho: &str, prazo: Duration) {
+        let fim = Instant::now() + prazo;
+        loop {
+            if v.tem_tela() && v.texto().contains(trecho) {
+                return;
+            }
+            assert!(
+                Instant::now() < fim,
+                "{trecho:?} nao apareceu no visor em {prazo:?}; tela:\n{}",
+                if v.tem_tela() {
+                    v.texto()
+                } else {
+                    "(sem snapshot)".into()
+                }
+            );
+            let c = self.consumir(canal, v, Duration::from_millis(100), 64, true);
+            if c.fechou {
+                assert!(
+                    v.texto().contains(trecho),
+                    "canal fechou antes de {trecho:?}"
+                );
+            }
+        }
+    }
+
     pub fn ler_resposta(&mut self) -> Resposta {
         loop {
             let q = self
                 .ler_quadro()
                 .expect("a conexao fechou antes da resposta");
-            assert_eq!((q.canal, q.tipo), (0, DATA));
+            if q.canal != 0 {
+                assert_ne!(
+                    q.canal, self.prox_canal,
+                    "quadro do canal novo antes da resposta do attach"
+                );
+                self.quadros.push_back(q);
+                continue;
+            }
+            assert_eq!(q.tipo, DATA);
             let v: Value = serde_json::from_slice(&q.corpo).expect("JSON");
             if v["method"] == "evento" {
                 self.eventos.push_back(v["params"].clone());
@@ -275,38 +568,18 @@ impl Cliente {
     /// Proximo evento (`params` da notificacao) em ate `prazo`, ou `None`. Confere que o `seq`
     /// cresce de um em um a partir da resposta de `assinar`.
     pub fn evento(&mut self, prazo: Duration) -> Option<Value> {
-        let p = match self.eventos.pop_front() {
-            Some(p) => p,
-            None => {
-                use std::io::Read;
-                self.fluxo.set_read_timeout(Some(prazo)).unwrap();
-                let mut buf = [0u8; 65536];
-                let q = loop {
-                    match self.dec.proximo() {
-                        Ok(Some(q)) => break q,
-                        Ok(None) => {}
-                        Err(_) => return None,
-                    }
-                    match self.fluxo.read(&mut buf) {
-                        Ok(0) => return None,
-                        Ok(n) => self.dec.empurrar(&buf[..n]),
-                        Err(e)
-                            if matches!(
-                                e.kind(),
-                                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                            ) =>
-                        {
-                            return None
-                        }
-                        Err(e) => panic!("erro lendo do hrafnd: {e}"),
-                    }
-                };
-                self.fluxo
-                    .set_read_timeout(Some(Duration::from_secs(20)))
-                    .unwrap();
-                let v: Value = serde_json::from_slice(&q.corpo).expect("JSON");
-                assert_eq!(v["method"], "evento", "esperava notificacao: {v}");
-                v["params"].clone()
+        let p = loop {
+            if let Some(p) = self.eventos.pop_front() {
+                break p;
+            }
+            match self.ler_quadro_prazo(prazo) {
+                Lido::Quadro(q) if q.canal != 0 => self.quadros.push_back(q),
+                Lido::Quadro(q) => {
+                    let v: Value = serde_json::from_slice(&q.corpo).expect("JSON");
+                    assert_eq!(v["method"], "evento", "esperava notificacao: {v}");
+                    break v["params"].clone();
+                }
+                Lido::Timeout | Lido::Fechada => return None,
             }
         };
         let seq = p["seq"].as_u64().expect("seq");

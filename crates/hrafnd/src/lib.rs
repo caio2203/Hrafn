@@ -1,10 +1,11 @@
 //! Daemon do Hrafn (`hrafnd`): fala o protocolo v0 pelo socket Unix e mantem os terminais.
 //!
 //! Nesta fase: lock, adocao do holder, registro de terminais e os metodos `hello`,
-//! `terminal.run`, `ls`, `kill`, `resize`, `send` e `read`, mais `eventos.assinar`. O attach vem no PR 6.
+//! `terminal.run`, `ls`, `kill`, `resize`, `send` e `read`, `eventos.assinar`, e `terminal.attach` e
+//! `detach` com canais de terminal (creditos, snapshot, lider e observadores).
 //!
-//! ponytail: so threads e `std` (uma thread por conexao, uma por emulador, uma leitora do
-//! holder), sem tokio, como o holder. A arquitetura previa tokio para o daemon; este desvio e
+//! ponytail: so threads e `std` (uma thread por conexao, uma de escrita dos canais por conexao com attach, uma por
+//! emulador, uma leitora do holder), sem tokio, como o holder. A arquitetura previa tokio para o daemon; este desvio e
 //! consciente. Teto: algumas centenas de clientes e terminais (cada um custa uma thread e a
 //! pilha dela); passando disso, ou quando o attach pedir multiplexar muitos canais por
 //! conexao, migrar o laco de conexoes e o dispatch do holder para tokio. O `hrafn-proto`
@@ -14,6 +15,7 @@
 compile_error!("o hrafnd so tem suporte a Unix por enquanto");
 
 mod ambiente;
+mod anexo;
 mod base64;
 mod eventos;
 mod holder;
