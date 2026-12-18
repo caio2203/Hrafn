@@ -62,6 +62,19 @@ jobs:
       - run: cargo build --workspace
       - run: cargo test --workspace
 
+  windows:
+    name: Windows (hrafn-proto e hrafn-holder)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # hrafn-emu ainda nao entra: o Zig 0.16 compila o simdutf do libghostty-vt contra o STL do
+      # MSVC do runner (VS 18), que exige Clang 22 ("STL1000: Unexpected compiler version").
+      - run: cargo test -p hrafn-proto -p hrafn-holder
+
   artefato:
     name: Artefato Linux
     needs: [qualidade, arquitetura]

@@ -160,7 +160,11 @@ impl Pty {
 
     /// Grupo de processos em primeiro plano do terminal (`tcgetpgrp` no portable-pty).
     pub fn grupo_foreground(&self) -> Option<i32> {
-        self.master.process_group_leader()
+        #[cfg(unix)]
+        return self.master.process_group_leader();
+        // Sem grupos de processo fora do Unix (ConPTY): sem informacao.
+        #[cfg(not(unix))]
+        None
     }
 
     /// Manda `sinal` ao grupo do programa (o portable-pty o torna lider de sessao e de grupo,
