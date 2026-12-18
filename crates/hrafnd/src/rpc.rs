@@ -198,14 +198,11 @@ fn desanexar(ctx: &Contexto, t: &Terminal, conexao: u64, canal: u32, saida: Opti
 
 /// Tamanho no PTY e no estado, so se mudou.
 fn aplicar_pty(ctx: &Contexto, t: &Terminal, c: u16, l: u16) -> Result<(), String> {
-    if !travar(&t.estado).vivo {
-        return Ok(());
-    }
-    if {
+    {
         let e = travar(&t.estado);
-        (e.colunas, e.linhas) == (c, l)
-    } {
-        return Ok(());
+        if !e.vivo || (e.colunas, e.linhas) == (c, l) {
+            return Ok(());
+        }
     }
     ctx.holder.enviar(
         t.id,

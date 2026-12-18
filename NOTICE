@@ -51,6 +51,10 @@ Adaptado do herdr-core (commit 0a7e36a): crates/hrafnd/src/eventos.rs reimplemen
 (barramento de eventos com assinantes e filtro, estado capturado junto com o registro do assinante), so com threads e `std`,
 com `seq` por assinante e fila limitada que vira um unico evento `perdidos`. Nenhum codigo foi copiado.
 
+Adaptado do herdr-core (commit 0a7e36a): crates/hrafnd/src/anexo.rs reimplementa o desenho de crates/herdr-core/src/viewers.rs
+e do `Outbox` com credito de crates/herdr-core/src/wire.rs (fila propria por anexo, credito que repoe a janela, lider e
+observadores), so com threads e `std`, com fila limitada que e trocada por um snapshot novo. Nenhum codigo foi copiado.
+
 --------------------------------------------------------------------------------
 Ghostty / libghostty-vt (https://github.com/ghostty-org/ghostty), MIT License
 --------------------------------------------------------------------------------

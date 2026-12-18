@@ -416,7 +416,7 @@ fn varios_terminais_nao_se_misturam() {
     });
     for (l, (t, canal)) in &por_letra {
         let v = &visores[canal];
-        for (outra, _) in &por_letra {
+        for outra in por_letra.keys() {
             if outra == l {
                 continue;
             }
