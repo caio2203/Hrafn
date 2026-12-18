@@ -1,7 +1,7 @@
 //! Daemon do Hrafn (`hrafnd`): fala o protocolo v0 pelo socket Unix e mantem os terminais.
 //!
 //! Nesta fase: lock, adocao do holder, registro de terminais e os metodos `hello`,
-//! `terminal.run`, `ls`, `kill`, `resize`, `send` e `read`. Attach e eventos vem nos PRs 5 e 6.
+//! `terminal.run`, `ls`, `kill`, `resize`, `send` e `read`, mais `eventos.assinar`. O attach vem no PR 6.
 //!
 //! ponytail: so threads e `std` (uma thread por conexao, uma por emulador, uma leitora do
 //! holder), sem tokio, como o holder. A arquitetura previa tokio para o daemon; este desvio e
@@ -15,6 +15,7 @@ compile_error!("o hrafnd so tem suporte a Unix por enquanto");
 
 mod ambiente;
 mod base64;
+mod eventos;
 mod holder;
 mod rpc;
 mod terminal;
@@ -74,7 +75,15 @@ pub fn executar(dir: Option<&Path>) -> Result<(), String> {
         libc::signal(libc::SIGPIPE, libc::SIG_IGN);
     }
 
-    let holder = holder::conectar(&dir)?;
+    let registro = Arc::new(terminal::Registro::default());
+    // HRAFN_FILA_EVENTOS so existe para os testes exercitarem o assinante lento sem gerar
+    // mil eventos; o valor da spec e 1024.
+    let limite = std::env::var("HRAFN_FILA_EVENTOS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(eventos::FILA_PADRAO);
+    let bus = eventos::Barramento::novo(registro.clone(), limite);
+    let holder = holder::conectar(&dir, registro, bus.clone())?;
     let sock = hrafn_proto::caminhos::socket(&dir);
     let listener: UnixListener = hrafn_holder::servidor::preparar_socket(&sock)
         .map_err(|e| format!("{}: {e}", sock.display()))?;
@@ -84,6 +93,7 @@ pub fn executar(dir: Option<&Path>) -> Result<(), String> {
         .map_err(|e| format!("socket: {e}"))?;
     let ctx = Arc::new(rpc::Contexto {
         holder,
+        bus,
         maquina_id: maquina_id(),
     });
     eprintln!("hrafnd: escutando em {}", sock.display());
