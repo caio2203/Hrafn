@@ -7,6 +7,7 @@ use hrafn_holder::proto::{
     self, Comando, Decodificador, Evento, InfoTerminal, PedidoSpawn, VERSAO,
 };
 use serde_json::json;
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -30,7 +31,106 @@ struct Pendente {
     resp: Sender<Result<(u32, u32), String>>,
 }
 
+/// Quanto do inicio de uma cauda cortada o daemon aceita descartar procurando um ponto seguro.
+const LIMITE_CORTE: usize = 256 * 1024;
+
+/// Estado de um terminal adotado cuja cauda nao comeca no byte 0 da saida: o corte de 1 MiB pode
+/// ter caido no meio de um escape (OSC, CSI) ou de um caractere UTF-8, e o emulador novo, que
+/// comeca no estado "chao", imprimiria o resto como texto. Descarta-se o inicio ate um ponto
+/// seguro: depois de um LF, no proximo ESC (que sempre abre uma sequencia nova) ou depois de um
+/// ST (`ESC \`).
+#[derive(Debug, Default)]
+pub struct Corte {
+    descartados: usize,
+    /// O ultimo byte descartado foi um ESC e ainda nao se sabe se abre sequencia ou fecha string.
+    esc_pendente: bool,
+}
+
+/// O que fazer com um pedaco de saida de terminal com cauda cortada.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Aparo {
+    /// Bytes do inicio do pedaco a descartar.
+    pub pular: usize,
+    /// Um ESC descartado no pedaco anterior precisa voltar na frente do que sobrar.
+    pub devolver_esc: bool,
+    /// O ponto seguro foi achado: nao ha mais o que aparar neste terminal.
+    pub pronto: bool,
+}
+
+impl Corte {
+    pub fn aparar(&mut self, dados: &[u8]) -> Aparo {
+        let mut i = 0;
+        if self.esc_pendente {
+            self.esc_pendente = false;
+            return match dados.first() {
+                Some(b'\\') => self.achou(1, false),
+                Some(_) => self.achou(0, true),
+                None => {
+                    self.esc_pendente = true;
+                    self.pular_tudo(dados)
+                }
+            };
+        }
+        while i < dados.len() {
+            match dados[i] {
+                b'\n' => return self.achou(i + 1, false),
+                0x1b if i + 1 < dados.len() => {
+                    return if dados[i + 1] == b'\\' {
+                        self.achou(i + 2, false)
+                    } else {
+                        self.achou(i, false)
+                    }
+                }
+                0x1b => {
+                    self.esc_pendente = true;
+                    return self.pular_tudo(dados);
+                }
+                _ => i += 1,
+            }
+        }
+        self.pular_tudo(dados)
+    }
+
+    fn achou(&mut self, pular: usize, devolver_esc: bool) -> Aparo {
+        Aparo {
+            pular,
+            devolver_esc,
+            pronto: true,
+        }
+    }
+
+    /// Nao achou ponto seguro neste pedaco: descarta tudo, ate o limite. Passado o limite desiste
+    /// de procurar e so garante que o resto nao comece no meio de um caractere UTF-8.
+    fn pular_tudo(&mut self, dados: &[u8]) -> Aparo {
+        self.descartados += dados.len();
+        if self.descartados <= LIMITE_CORTE {
+            return Aparo {
+                pular: dados.len(),
+                devolver_esc: false,
+                pronto: false,
+            };
+        }
+        self.esc_pendente = false;
+        let continuacao = dados.iter().take_while(|b| **b & 0xC0 == 0x80).count();
+        Aparo {
+            pular: 0,
+            devolver_esc: false,
+            pronto: true,
+        }
+        .com_pular(continuacao)
+    }
+}
+
+impl Aparo {
+    fn com_pular(mut self, n: usize) -> Self {
+        self.pular = n;
+        self
+    }
+}
+
 pub struct Holder {
+    /// Terminais adotados com cauda cortada, ate o ponto seguro ser achado.
+    cortes: Mutex<HashMap<u32, Corte>>,
     escrita: Mutex<UnixStream>,
     /// Serializa `terminal.run`: so um SPAWN em voo por vez, porque o SPAWNED nao carrega
     /// o pedido de volta.
@@ -153,7 +253,13 @@ pub fn conectar(
     }
     fluxo.set_read_timeout(None).map_err(|e| e.to_string())?;
 
+    let cortes = lista
+        .iter()
+        .filter(|i| i.inicio > 0)
+        .map(|i| (i.terminal, Corte::default()))
+        .collect();
     let holder = Arc::new(Holder {
+        cortes: Mutex::new(cortes),
         escrita: Mutex::new(fluxo.try_clone().map_err(|e| e.to_string())?),
         spawn_lock: Mutex::new(()),
         pendente: Mutex::new(None),
@@ -199,6 +305,29 @@ impl Holder {
         let r = rx.recv_timeout(PRAZO_SPAWN);
         *travar(&self.pendente) = None;
         r.map_err(|_| "o holder nao respondeu ao SPAWN".to_string())?
+    }
+
+    /// Tira o inicio da cauda de um terminal adotado ate um ponto seguro (ver [`Corte`]).
+    /// `None` quando o pedaco todo foi descartado.
+    fn aparar(&self, id: u32, offset: u64, dados: Vec<u8>) -> Option<(u64, Vec<u8>)> {
+        let mut cortes = travar(&self.cortes);
+        let Some(corte) = cortes.get_mut(&id) else {
+            return Some((offset, dados));
+        };
+        let a = corte.aparar(&dados);
+        if a.pronto {
+            cortes.remove(&id);
+        }
+        if a.pular >= dados.len() && !a.devolver_esc {
+            return None;
+        }
+        if a.devolver_esc {
+            let mut novo = Vec::with_capacity(dados.len() + 1);
+            novo.push(0x1b);
+            novo.extend_from_slice(&dados[a.pular..]);
+            return Some((offset - 1, novo));
+        }
+        Some((offset + a.pular as u64, dados[a.pular..].to_vec()))
     }
 
     /// Thread leitora: distribui OUTPUT e EXIT. Se a conexao cai, o daemon encerra.
@@ -250,7 +379,9 @@ impl Holder {
             Evento::Output { offset, dados } => {
                 if let Some(t) = self.registro.obter(id) {
                     travar(&t.estado).recebido = offset + dados.len() as u64;
-                    let _ = t.emu.send(Msg::Bytes(offset, dados));
+                    if let Some((offset, dados)) = self.aparar(id, offset, dados) {
+                        let _ = t.emu.send(Msg::Bytes(offset, dados));
+                    }
                 }
             }
             Evento::Exit { codigo, sinal } => {
@@ -354,4 +485,63 @@ fn nome_do_grupo(pgid: i32) -> Option<String> {
 #[cfg(not(target_os = "linux"))]
 fn nome_do_grupo(_pgid: i32) -> Option<String> {
     None
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn aparar(dados: &[u8]) -> Aparo {
+        Corte::default().aparar(dados)
+    }
+
+    #[test]
+    fn para_depois_do_lf() {
+        let a = aparar(b"parte de uma linha\nlinha inteira");
+        assert_eq!((a.pular, a.pronto), (19, true));
+    }
+
+    #[test]
+    fn para_no_proximo_esc() {
+        let a = aparar(b"5;resto\x1b[31mvermelho");
+        assert_eq!((a.pular, a.pronto), (7, true));
+    }
+
+    #[test]
+    fn esc_barra_e_st_e_pula_junto() {
+        // Cortou dentro de um OSC: o ESC achado e o ST, nao uma sequencia nova.
+        let a = aparar(b"titulo\x1b\\texto");
+        assert_eq!((a.pular, a.pronto), (8, true));
+    }
+
+    #[test]
+    fn sem_ponto_seguro_descarta_tudo_e_continua_no_proximo() {
+        let mut c = Corte::default();
+        let a = c.aparar(b"so parametros;1;2;3");
+        assert_eq!((a.pular, a.pronto), (19, false));
+        let a = c.aparar(b"m\nproxima");
+        assert_eq!((a.pular, a.pronto), (2, true));
+    }
+
+    #[test]
+    fn esc_no_fim_do_pedaco_decide_no_seguinte() {
+        let mut c = Corte::default();
+        assert!(!c.aparar(b"xx\x1b").pronto);
+        let a = c.aparar(b"\\depois");
+        assert_eq!((a.pular, a.devolver_esc, a.pronto), (1, false, true));
+
+        let mut c = Corte::default();
+        assert!(!c.aparar(b"xx\x1b").pronto);
+        let a = c.aparar(b"[1mnegrito");
+        assert_eq!((a.pular, a.devolver_esc, a.pronto), (0, true, true));
+    }
+
+    #[test]
+    fn passado_o_limite_so_evita_meio_de_caractere() {
+        let mut c = Corte::default();
+        let grande = vec![b'a'; LIMITE_CORTE];
+        assert!(!c.aparar(&grande).pronto);
+        let a = c.aparar(&[0xA5, 0x80, b'a', b'b']);
+        assert_eq!((a.pular, a.pronto), (2, true));
+    }
 }
