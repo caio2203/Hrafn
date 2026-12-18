@@ -7,6 +7,10 @@ fn main() {
     let mut socket = None;
     while let Some(a) = args.next() {
         match a.as_str() {
+            "--version" | "-V" => {
+                println!("hrafn-holder {}", env!("CARGO_PKG_VERSION"));
+                return;
+            }
             "--socket" => socket = args.next(),
             outro => {
                 eprintln!("hrafn-holder: argumento desconhecido: {outro}");

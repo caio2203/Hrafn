@@ -1,4 +1,4 @@
-//! Binario `hrafnd`. Uso: `hrafnd [--dir <caminho>]`.
+//! Binario `hrafnd`. Uso: `hrafnd [--dir <caminho>]` ou `hrafnd --version`.
 
 use std::path::PathBuf;
 
@@ -7,6 +7,10 @@ fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
+            "--version" | "-V" => {
+                println!("hrafnd {}", env!("CARGO_PKG_VERSION"));
+                return;
+            }
             "--dir" => match args.next() {
                 Some(d) => dir = Some(PathBuf::from(d)),
                 None => {
