@@ -21,7 +21,7 @@ import time
 
 CSI = re.compile(rb"\x1b\[[0-?]*[ -/]*[@-~]")
 OSC = re.compile(rb"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
-OUTRAS = re.compile(rb"\x1b[()][0-9A-Za-z]|\x1b[@-Z\\-_=>]")
+OUTRAS = re.compile(rb"\x1b[ -/]*[0-~]")  # ESC 7, ESC 8, ESC =, ESC ( B e parecidos
 SGR_SOLTO = re.compile(r"\[[0-9;]+m")
 
 
@@ -57,11 +57,12 @@ def main() -> int:
     bruto = bytearray()
 
     def coletar(ate: float, ate_ter: list) -> list:
-        """Le ate o prazo ou ate todos os textos de `ate_ter` aparecerem. Devolve os que faltam."""
+        """Le ate o prazo ou ate todos os textos de `ate_ter` aparecerem. Devolve os que faltam.
+        Com `ate_ter` vazio so drena a saida ate o prazo."""
         faltam = list(ate_ter)
         while True:
             faltam = [t for t in faltam if t.encode() not in limpo(bytes(bruto))]
-            if not faltam or time.monotonic() >= ate:
+            if (ate_ter and not faltam) or time.monotonic() >= ate:
                 return faltam
             pronto, _, _ = select.select([mestre], [], [], 0.1)
             if pronto:
