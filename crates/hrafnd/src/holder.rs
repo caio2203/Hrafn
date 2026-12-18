@@ -275,6 +275,9 @@ impl Holder {
                         }
                         Some(("terminal.saiu", d))
                     });
+                    // Depois de todo o OUTPUT (mesmo canal, mesma ordem): os anexados levam
+                    // o CLOSE depois do ultimo DATA.
+                    let _ = t.emu.send(Msg::Saiu);
                 }
             }
             Evento::Spawned { pid } => {

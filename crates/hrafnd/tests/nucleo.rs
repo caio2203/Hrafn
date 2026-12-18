@@ -34,8 +34,14 @@ fn hello_versao_desconhecida_e_metodo_antes_do_hello() {
     assert!(r["maquina_id"].as_str().unwrap().starts_with("m-"));
     assert_eq!(r["recursos"], json!([]));
 
-    // O attach e da fase seguinte e ainda nao existe.
-    assert_eq!(c.erro("terminal.attach", json!({"terminal": "t1"})), -32601);
+    // Terminal inexistente no attach.
+    assert_eq!(
+        c.erro(
+            "terminal.attach",
+            json!({"terminal": "t999", "colunas": 80, "linhas": 24})
+        ),
+        -32003
+    );
 }
 
 #[test]

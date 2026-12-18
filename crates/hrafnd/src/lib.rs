@@ -14,6 +14,7 @@
 compile_error!("o hrafnd so tem suporte a Unix por enquanto");
 
 mod ambiente;
+mod anexo;
 mod base64;
 mod eventos;
 mod holder;

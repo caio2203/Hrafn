@@ -4,8 +4,9 @@
 //! vive numa thread so, que recebe [`Msg`] por canal. Quem quer a tela manda `Msg::Ler` e
 //! espera a resposta por outro canal.
 
+use crate::anexo::{Item, Saida};
 use crate::eventos::Barramento;
-use hrafn_emu::{Emulador, GhosttyEmu, Metadados};
+use hrafn_emu::{Emulador, GhosttyEmu, Metadados, Repintura};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Sender};
@@ -28,11 +29,47 @@ pub struct Leitura {
     pub saida_seq: u64,
 }
 
+/// Historico (linhas de rolagem) que o snapshot leva.
+const HISTORICO_SNAPSHOT: usize = 1000;
+
+/// Um canal de terminal anexado a este terminal. A lista fica em ordem de chegada: o primeiro
+/// e o lider (o tamanho dele vale para o PTY).
+pub struct Anexado {
+    pub conexao: u64,
+    pub canal: u32,
+    pub saida: Arc<Saida>,
+    pub lider: bool,
+    /// Tamanho pedido por este anexo (so vale quando ele e o lider).
+    pub colunas: u16,
+    pub linhas: u16,
+}
+
+pub type Anexos = Arc<Mutex<Vec<Anexado>>>;
+
+/// Resposta da thread do emulador a um attach.
+pub struct Anexo {
+    pub lider: bool,
+    pub colunas: u16,
+    pub linhas: u16,
+}
+
 pub enum Msg {
     /// Saida do PTY que comeca no offset absoluto dado.
     Bytes(u64, Vec<u8>),
     Redimensionar(u16, u16),
     Ler(Sender<Option<Leitura>>),
+    /// O processo saiu e toda a saida dele ja foi enviada antes desta mensagem.
+    Saiu,
+    /// Anexa um canal. Na mesma etapa, sem alimentar nada no meio: gera o snapshot, le o offset
+    /// e registra o canal como destino dos bytes seguintes.
+    Anexar {
+        conexao: u64,
+        canal: u32,
+        saida: Arc<Saida>,
+        colunas: u16,
+        linhas: u16,
+        resp: Sender<Result<Anexo, String>>,
+    },
 }
 
 /// Estado mutavel de um terminal, atras de um lock pequeno (nunca segurado durante E/S).
@@ -60,6 +97,7 @@ pub struct Terminal {
     pub cwd: Option<String>,
     pub estado: Mutex<Estado>,
     pub emu: Sender<Msg>,
+    pub anexos: Anexos,
 }
 
 impl Terminal {
@@ -108,13 +146,15 @@ pub fn criar(n: Novo, bus: &Arc<Barramento>) -> Result<Arc<Terminal>, String> {
             processo: None,
         }),
         emu: tx,
+        anexos: Anexos::default(),
     });
+    let anexos = t.anexos.clone();
     // A thread guarda so um `Weak`: o terminal nao fica preso por ela.
     let fraco = Arc::downgrade(&t);
     let bus = bus.clone();
     thread::Builder::new()
         .name(format!("emu-t{id}"))
-        .spawn(move || laco_emulador(emu, rx, fraco, bus))
+        .spawn(move || laco_emulador(emu, rx, fraco, bus, anexos, (colunas, linhas)))
         .map_err(|e| e.to_string())?;
     Ok(t)
 }
@@ -153,8 +193,11 @@ fn laco_emulador(
     rx: std::sync::mpsc::Receiver<Msg>,
     terminal: Weak<Terminal>,
     bus: Arc<Barramento>,
+    anexos: Anexos,
+    mut tam: (u16, u16),
 ) {
     let mut seq = 0u64;
+    let mut encerrado = false;
     // O que ja foi publicado (ou ja estava la), para so ir ao barramento quando muda.
     let mut ult_titulo: Option<String> = None;
     let mut ult_cwd: Option<String> = None;
@@ -166,6 +209,7 @@ fn laco_emulador(
                 // Decisao 2: so o cliente responde as consultas do terminal. Esvazia a fila
                 // para ela nao acumular, e descarta o conteudo.
                 drop(emu.respostas_pendentes());
+                repartir(&emu, &anexos, seq, &dados, tam);
                 // ponytail: titulo apagado (OSC 2 vazio) nao gera evento; so valores novos.
                 let titulo = emu.titulo().filter(|t| Some(t) != ult_titulo.as_ref());
                 let cwd = emu.cwd_reportado().filter(|c| Some(c) != ult_cwd.as_ref());
@@ -188,6 +232,58 @@ fn laco_emulador(
             }
             Msg::Redimensionar(c, l) => {
                 let _ = emu.redimensionar(c, l);
+                tam = (c, l);
+                for a in travar(&anexos).iter() {
+                    a.saida.empurrar(a.canal, Item::Tamanho(c, l, a.lider));
+                }
+            }
+            Msg::Saiu => {
+                encerrado = true;
+                for a in travar(&anexos).drain(..) {
+                    a.saida.empurrar(a.canal, Item::Fim);
+                }
+            }
+            Msg::Anexar {
+                conexao,
+                canal,
+                saida,
+                colunas,
+                linhas,
+                resp,
+            } => {
+                let mut lista = travar(&anexos);
+                let lider = lista.is_empty();
+                if lider && tam != (colunas, linhas) && emu.redimensionar(colunas, linhas).is_ok() {
+                    tam = (colunas, linhas);
+                }
+                let r = emu.repintar(HISTORICO_SNAPSHOT).map_err(|e| e.to_string());
+                match r {
+                    Ok(snap) => {
+                        saida.abrir(canal);
+                        saida.empurrar(canal, Item::Tamanho(tam.0, tam.1, lider));
+                        saida.empurrar(canal, Item::Snapshot(seq, snap));
+                        if encerrado {
+                            saida.empurrar(canal, Item::Fim);
+                        } else {
+                            lista.push(Anexado {
+                                conexao,
+                                canal,
+                                saida,
+                                lider,
+                                colunas,
+                                linhas,
+                            });
+                        }
+                        let _ = resp.send(Ok(Anexo {
+                            lider,
+                            colunas: tam.0,
+                            linhas: tam.1,
+                        }));
+                    }
+                    Err(e) => {
+                        let _ = resp.send(Err(e));
+                    }
+                }
             }
             Msg::Ler(resp) => {
                 let leitura = emu.ler_grade().ok().map(|g| Leitura {
@@ -198,6 +294,24 @@ fn laco_emulador(
                     saida_seq: seq,
                 });
                 let _ = resp.send(leitura);
+            }
+        }
+    }
+}
+
+/// Reparte os bytes recem-alimentados aos canais anexados. Quem estourou a fila (cliente que nao
+/// le) leva um snapshot novo no lugar: ele ja inclui estes bytes, entao nao se empurra nada.
+fn repartir(emu: &GhosttyEmu, anexos: &Anexos, seq: u64, dados: &[u8], tam: (u16, u16)) {
+    let lista = travar(anexos);
+    let mut snap: Option<Vec<u8>> = None;
+    for a in lista.iter() {
+        if a.saida.dados(a.canal, dados) {
+            if snap.is_none() {
+                snap = emu.repintar(HISTORICO_SNAPSHOT).ok();
+            }
+            if let Some(s) = &snap {
+                a.saida
+                    .reiniciar(a.canal, tam.0, tam.1, a.lider, seq, s.clone());
             }
         }
     }
