@@ -257,13 +257,15 @@ impl Holder {
                 if let Some(t) = self.registro.obter(id) {
                     self.bus.mudar(|| {
                         let mut e = travar(&t.estado);
-                        // O EXIT chega uma vez so; a guarda protege de uma repeticao.
-                        if !e.vivo {
-                            return None;
-                        }
+                        // Terminal adotado ja morto: o EXIT repetido so completa o codigo,
+                        // sem evento (ninguem estava assinando quando ele saiu).
+                        let estava_vivo = e.vivo;
                         e.vivo = false;
                         e.codigo = codigo;
                         e.sinal = sinal.clone();
+                        if !estava_vivo {
+                            return None;
+                        }
                         let mut d = json!({ "terminal": t.nome() });
                         if let Some(c) = codigo {
                             d["codigo"] = json!(c);
