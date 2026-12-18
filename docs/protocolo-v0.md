@@ -1,6 +1,6 @@
 # Protocolo v0
 
-Dec 17, 2026. Especificação do PR 0 da Fase 1 (`docs/fase-1-plano.md`). Só documento: nada disto está implementado. Decisões adotadas em 17/12: `hrafn-proto` síncrono e sem `tokio` (4), nomes desta página (7), eventos "desde N" respondidos com snapshot e `desde` reservado (8), diretório do socket com alternativa fora do `$XDG_RUNTIME_DIR` (9), repaint gerado no daemon e só o cliente responde consultas do terminal (1 e 2), líder controla o tamanho (3).
+Dec 17, 2026. Especificação do PR 0 da Fase 1 (`docs/fase-1-plano.md`). A v0 está implementada pelos PRs 1 a 8 da Fase 1: `hrafn-proto` (quadros e JSON-RPC), `hrafnd` (daemon), `hrafn-client` (cliente) e `hrafn` (CLI). Decisões adotadas em 17/12: `hrafn-proto` síncrono e sem `tokio` (4), nomes desta página (7), eventos "desde N" respondidos com snapshot e `desde` reservado (8), diretório do socket com alternativa fora do `$XDG_RUNTIME_DIR` (9), repaint gerado no daemon e só o cliente responde consultas do terminal (1 e 2), líder controla o tamanho (3).
 
 Escopo da v0: o que a Fase 1 precisa (terminais, anexar, eventos). Layout, atenção e máquinas ficam reservados para as Fases 2 e 5 e não estão aqui. Regra do protocolo: **bytes, não células**.
 
