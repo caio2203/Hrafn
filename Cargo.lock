@@ -105,15 +105,19 @@ name = "hrafn"
 version = "0.0.0"
 dependencies = [
  "hrafn-client",
+ "libc",
+ "portable-pty",
+ "serde_json",
 ]
 
 [[package]]
 name = "hrafn-client"
 version = "0.0.0"
 dependencies = [
- "hrafn-emu",
- "hrafn-lua",
  "hrafn-proto",
+ "libc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
