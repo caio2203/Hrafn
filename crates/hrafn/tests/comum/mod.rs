@@ -156,7 +156,8 @@ impl Drop for Ambiente {
     fn drop(&mut self) {
         let _ = Command::new("pkill")
             .args(["-9", "-f", "--"])
-            .arg(self.raiz.display().to_string())
+            // A barra final evita casar "hc-1" com "hc-10" (outro ambiente do mesmo processo).
+            .arg(format!("{}/", self.raiz.display()))
             .status();
         let _ = std::fs::remove_dir_all(&self.raiz);
     }
