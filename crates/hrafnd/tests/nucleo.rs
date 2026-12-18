@@ -34,9 +34,8 @@ fn hello_versao_desconhecida_e_metodo_antes_do_hello() {
     assert!(r["maquina_id"].as_str().unwrap().starts_with("m-"));
     assert_eq!(r["recursos"], json!([]));
 
-    // Metodos da fase seguinte ainda nao existem.
+    // O attach e da fase seguinte e ainda nao existe.
     assert_eq!(c.erro("terminal.attach", json!({"terminal": "t1"})), -32601);
-    assert_eq!(c.erro("eventos.assinar", json!({})), -32601);
 }
 
 #[test]

@@ -11,7 +11,7 @@ herdr (https://github.com/herdrdev/herdr), Apache License 2.0
 Origem: commit fc0f99a5 (2026-12-05) do repositorio herdr.
 
 - crates/ghostty-vt: ligacao Rust com o libghostty-vt, copiada do herdr (crates/ghostty-vt)
-  e adaptada pelo Hrafn. Adaptacoes: metodo `Terminal::cursor_x`, relaxamento de dois lints de
+  e adaptada pelo Hrafn. Adaptacoes: metodos `Terminal::cursor_x` e `Terminal::title`, relaxamento de dois lints de
   estilo do clippy em Cargo.toml.
 - vendor/libghostty-vt: codigo-fonte do libghostty-vt 1.3.2 (commit 44f2a44df do Ghostty) com os
   patches locais do herdr ja aplicados, copiado de vendor/libghostty-vt do herdr. Foram
@@ -46,6 +46,10 @@ Alteracoes: sem log em arquivo nem limpeza de ambiente, devolve o processo filho
 Adaptado do herdr-core (commit 0a7e36a): crates/hrafnd reimplementa o desenho de crates/herdr-core/src/server.rs,
 runtime.rs, runtime/holders.rs e terminais (lock por diretorio, adocao do holder apos reinicio, registro de
 terminais e um emulador por terminal), so com threads e `std`, sem tokio. Nenhum codigo foi copiado.
+
+Adaptado do herdr-core (commit 0a7e36a): crates/hrafnd/src/eventos.rs reimplementa o desenho de crates/herdr-core/src/events.rs
+(barramento de eventos com assinantes e filtro, estado capturado junto com o registro do assinante), so com threads e `std`,
+com `seq` por assinante e fila limitada que vira um unico evento `perdidos`. Nenhum codigo foi copiado.
 
 --------------------------------------------------------------------------------
 Ghostty / libghostty-vt (https://github.com/ghostty-org/ghostty), MIT License

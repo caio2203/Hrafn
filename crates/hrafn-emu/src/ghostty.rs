@@ -1,6 +1,6 @@
 //! Implementacao de [`Emulador`] sobre a ligacao `ghostty-vt` (vendorizada, adaptada do herdr).
 
-use crate::{Celula, Emulador, ErroEmu, Grade, Repintura};
+use crate::{Celula, Emulador, ErroEmu, Grade, Metadados, Repintura};
 use ghostty_vt::{CellWide, Terminal};
 use std::sync::{Arc, Mutex};
 
@@ -26,6 +26,8 @@ struct FilaRespostas {
 pub struct GhosttyEmu {
     terminal: Terminal,
     respostas: Arc<Mutex<FilaRespostas>>,
+    /// Ultimo diretorio informado por OSC 7 (o ghostty-vt so entrega as mudancas uma vez).
+    cwd: Option<String>,
 }
 
 impl std::fmt::Debug for GhosttyEmu {
@@ -59,6 +61,7 @@ impl GhosttyEmu {
         Ok(Self {
             terminal,
             respostas,
+            cwd: None,
         })
     }
 
@@ -81,6 +84,9 @@ impl GhosttyEmu {
 impl Emulador for GhosttyEmu {
     fn alimentar(&mut self, bytes: &[u8]) {
         self.terminal.write(bytes);
+        if let Some(url) = self.terminal.take_pwd_changes().pop() {
+            self.cwd = caminho_de_url(&url);
+        }
     }
 
     fn redimensionar(&mut self, colunas: u16, linhas: u16) -> Result<(), ErroEmu> {
@@ -125,6 +131,39 @@ impl Emulador for GhosttyEmu {
             cursor,
         })
     }
+}
+
+impl Metadados for GhosttyEmu {
+    fn titulo(&self) -> Option<String> {
+        let t = self.terminal.title().ok()?;
+        (!t.is_empty()).then(|| String::from_utf8_lossy(&t).into_owned())
+    }
+
+    fn cwd_reportado(&self) -> Option<String> {
+        self.cwd.clone()
+    }
+}
+
+/// `file://host/caminho%20x` vira `/caminho x`. Outro esquema ou URL sem caminho: `None`.
+fn caminho_de_url(url: &[u8]) -> Option<String> {
+    let resto = url.strip_prefix(b"file://")?;
+    let inicio = resto.iter().position(|&b| b == b'/')?;
+    let bruto = &resto[inicio..];
+    let mut out = Vec::with_capacity(bruto.len());
+    let mut i = 0;
+    while i < bruto.len() {
+        if bruto[i] == b'%' && i + 2 < bruto.len() {
+            let hex = std::str::from_utf8(&bruto[i + 1..i + 3]).ok();
+            if let Some(b) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(b);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bruto[i]);
+        i += 1;
+    }
+    Some(String::from_utf8_lossy(&out).into_owned())
 }
 
 impl Repintura for GhosttyEmu {
@@ -243,5 +282,31 @@ mod testes {
     #[test]
     fn tamanho_zero_e_erro() {
         assert!(GhosttyEmu::novo(0, 5).is_err());
+    }
+
+    #[test]
+    fn titulo_e_cwd_reportados_pelo_programa() {
+        let mut e = emu(20, 2);
+        assert_eq!(e.titulo(), None);
+        assert_eq!(e.cwd_reportado(), None);
+        e.alimentar(b"\x1b]2;meu titulo\x07");
+        assert_eq!(e.titulo().as_deref(), Some("meu titulo"));
+        e.alimentar(b"\x1b]7;file://maquina/tmp/a%20b\x07");
+        assert_eq!(e.cwd_reportado().as_deref(), Some("/tmp/a b"));
+        // A informacao persiste depois de alimentar outros bytes.
+        e.alimentar(b"texto");
+        assert_eq!(e.cwd_reportado().as_deref(), Some("/tmp/a b"));
+        assert_eq!(e.titulo().as_deref(), Some("meu titulo"));
+    }
+
+    #[test]
+    fn url_de_cwd_invalida_vira_none() {
+        assert_eq!(caminho_de_url(b"http://x/y"), None);
+        assert_eq!(caminho_de_url(b"file://semcaminho"), None);
+        assert_eq!(caminho_de_url(b"file:///tmp").as_deref(), Some("/tmp"));
+        assert_eq!(
+            caminho_de_url(b"file:///a%zz%4").as_deref(),
+            Some("/a%zz%4")
+        );
     }
 }

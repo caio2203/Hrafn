@@ -1787,6 +1787,13 @@ impl Terminal {
         Ok(out)
     }
 
+    /// Titulo atual da janela (OSC 0 e OSC 2), em bytes; vazio se nao ha.
+    ///
+    /// Adaptacao do Hrafn: getter publico sobre `title_bytes`.
+    pub fn title(&self) -> Result<Vec<u8>, Error> {
+        self.title_bytes()
+    }
+
     fn title_bytes(&self) -> Result<Vec<u8>, Error> {
         let mut s = ffi::GhosttyString {
             ptr: ptr::null(),

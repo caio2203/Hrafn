@@ -73,8 +73,19 @@ impl Ambiente {
         d
     }
 
+    /// Como `subir`, com variaveis de ambiente a mais para o daemon.
+    pub fn subir_com_env(&self, env: &[(&str, &str)]) -> Daemon {
+        let d = self.iniciar_com_env(env);
+        d.esperar_pronto(&self.socket());
+        d
+    }
+
     /// Sobe um hrafnd sem esperar (para casos em que ele deve falhar). Erros vao para `hrafnd.err`.
     pub fn iniciar(&self) -> Daemon {
+        self.iniciar_com_env(&[])
+    }
+
+    pub fn iniciar_com_env(&self, env: &[(&str, &str)]) -> Daemon {
         // Cada processo tem seu proprio arquivo de erro (o segundo nao apaga o do primeiro).
         static N: AtomicU32 = AtomicU32::new(0);
         let erro = self
@@ -85,6 +96,7 @@ impl Ambiente {
             .arg("--dir")
             .arg(&self.dir)
             .env("HRAFN_HOLDER", holder_exe())
+            .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(f)
@@ -190,6 +202,10 @@ pub struct Cliente {
     pub fluxo: UnixStream,
     dec: Decodificador,
     prox: u64,
+    /// Notificacoes `evento` que chegaram enquanto se esperava uma resposta.
+    eventos: std::collections::VecDeque<Value>,
+    /// `seq` do ultimo evento entregue (ou da resposta de `eventos.assinar`).
+    seq_evento: Option<u64>,
 }
 
 pub fn conectar(dir: &Path) -> Cliente {
@@ -205,6 +221,8 @@ pub fn conectar(dir: &Path) -> Cliente {
         fluxo,
         dec: Decodificador::default(),
         prox: 1,
+        eventos: Default::default(),
+        seq_evento: None,
     }
 }
 
@@ -233,11 +251,83 @@ impl Cliente {
     }
 
     pub fn ler_resposta(&mut self) -> Resposta {
-        let q = self
-            .ler_quadro()
-            .expect("a conexao fechou antes da resposta");
-        assert_eq!((q.canal, q.tipo), (0, DATA));
-        serde_json::from_slice(&q.corpo).expect("resposta JSON-RPC")
+        loop {
+            let q = self
+                .ler_quadro()
+                .expect("a conexao fechou antes da resposta");
+            assert_eq!((q.canal, q.tipo), (0, DATA));
+            let v: Value = serde_json::from_slice(&q.corpo).expect("JSON");
+            if v["method"] == "evento" {
+                self.eventos.push_back(v["params"].clone());
+                continue;
+            }
+            return serde_json::from_value(v).expect("resposta JSON-RPC");
+        }
+    }
+
+    /// `eventos.assinar` exigindo sucesso; guarda o `seq` da resposta como base da conferencia.
+    pub fn assinar(&mut self, params: Value) -> Value {
+        let v = self.ok("eventos.assinar", params);
+        self.seq_evento = Some(v["seq"].as_u64().unwrap());
+        v
+    }
+
+    /// Proximo evento (`params` da notificacao) em ate `prazo`, ou `None`. Confere que o `seq`
+    /// cresce de um em um a partir da resposta de `assinar`.
+    pub fn evento(&mut self, prazo: Duration) -> Option<Value> {
+        let p = match self.eventos.pop_front() {
+            Some(p) => p,
+            None => {
+                use std::io::Read;
+                self.fluxo.set_read_timeout(Some(prazo)).unwrap();
+                let mut buf = [0u8; 65536];
+                let q = loop {
+                    match self.dec.proximo() {
+                        Ok(Some(q)) => break q,
+                        Ok(None) => {}
+                        Err(_) => return None,
+                    }
+                    match self.fluxo.read(&mut buf) {
+                        Ok(0) => return None,
+                        Ok(n) => self.dec.empurrar(&buf[..n]),
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                            ) =>
+                        {
+                            return None
+                        }
+                        Err(e) => panic!("erro lendo do hrafnd: {e}"),
+                    }
+                };
+                self.fluxo
+                    .set_read_timeout(Some(Duration::from_secs(20)))
+                    .unwrap();
+                let v: Value = serde_json::from_slice(&q.corpo).expect("JSON");
+                assert_eq!(v["method"], "evento", "esperava notificacao: {v}");
+                v["params"].clone()
+            }
+        };
+        let seq = p["seq"].as_u64().expect("seq");
+        if let Some(ant) = self.seq_evento {
+            assert_eq!(seq, ant + 1, "seq com buraco ou repeticao: {p}");
+        }
+        self.seq_evento = Some(seq);
+        Some(p)
+    }
+
+    /// Le eventos ate um satisfazer `quer` (descartando os outros) ou estourar `prazo`.
+    pub fn esperar_evento(&mut self, prazo: Duration, quer: impl Fn(&Value) -> bool) -> Value {
+        let fim = Instant::now() + prazo;
+        loop {
+            let resto = fim.saturating_duration_since(Instant::now());
+            match self.evento(resto.max(Duration::from_millis(10))) {
+                Some(p) if quer(&p) => return p,
+                Some(_) => {}
+                None => panic!("evento esperado nao chegou em {prazo:?}"),
+            }
+        }
     }
 
     pub fn enviar_json(&mut self, v: &Value) {

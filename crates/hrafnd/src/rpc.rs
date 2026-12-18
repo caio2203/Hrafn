@@ -1,8 +1,9 @@
 //! Atendimento de uma conexao de cliente: quadros, JSON-RPC e os metodos da v0.
 
 use crate::base64;
+use crate::eventos::{self, Barramento};
 use crate::holder::Holder;
-use crate::terminal::{Leitura, Msg, Terminal};
+use crate::terminal::{info, Leitura, Msg, Terminal};
 use hrafn_holder::proto::{Comando, PedidoSpawn};
 use hrafn_proto::quadro::{self, Decodificador, DATA, MAX_CONTROL};
 use hrafn_proto::rpc::{self, Pedido, Resposta};
@@ -11,7 +12,8 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::channel;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Duration;
 
 /// Se o cliente nao le a resposta por tanto tempo, a conexao e derrubada (so a dele).
@@ -20,11 +22,19 @@ const PRAZO_LEITURA_TELA: Duration = Duration::from_secs(5);
 
 pub struct Contexto {
     pub holder: Arc<Holder>,
+    pub bus: Arc<Barramento>,
     pub maquina_id: String,
 }
 
 fn erro(id: Value, code: i64, msg: &str) -> Resposta {
     Resposta::erro(id, code, msg, None)
+}
+
+/// Estado de uma conexao. A escrita e compartilhada com a thread de eventos, entao cada
+/// quadro sai inteiro sob o lock.
+struct Conexao {
+    escrita: Arc<Mutex<UnixStream>>,
+    assinante: Option<Arc<eventos::Assinante>>,
 }
 
 fn enviar(fluxo: &mut UnixStream, r: &Resposta) -> std::io::Result<()> {
@@ -36,8 +46,24 @@ fn enviar(fluxo: &mut UnixStream, r: &Resposta) -> std::io::Result<()> {
 }
 
 /// Atende a conexao ate ela fechar ou ela violar o protocolo.
-pub fn atender(ctx: Arc<Contexto>, mut fluxo: UnixStream) {
-    let _ = fluxo.set_write_timeout(Some(PRAZO_ESCRITA));
+pub fn atender(ctx: Arc<Contexto>, fluxo: UnixStream) {
+    let Ok(escrita) = fluxo.try_clone() else {
+        return;
+    };
+    let _ = escrita.set_write_timeout(Some(PRAZO_ESCRITA));
+    let mut conn = Conexao {
+        escrita: Arc::new(Mutex::new(escrita)),
+        assinante: None,
+    };
+    laco_conexao(&ctx, fluxo, &mut conn);
+    if let Some(a) = conn.assinante.take() {
+        ctx.bus.remover(&a);
+    }
+    // A thread de eventos pode ainda ter uma copia do socket: fecha de fato.
+    let _ = crate::terminal::travar(&conn.escrita).shutdown(std::net::Shutdown::Both);
+}
+
+fn laco_conexao(ctx: &Arc<Contexto>, mut fluxo: UnixStream, conn: &mut Conexao) {
     let mut dec = Decodificador::default();
     let mut buf = vec![0u8; 64 * 1024];
     let mut ola = false;
@@ -49,8 +75,9 @@ pub fn atender(ctx: Arc<Contexto>, mut fluxo: UnixStream) {
                     if q.canal != 0 || q.tipo != DATA {
                         continue;
                     }
-                    if let Some(r) = tratar(&ctx, &q.corpo, &mut ola) {
-                        if enviar(&mut fluxo, &r).is_err() {
+                    if let Some(r) = tratar(ctx, conn, &q.corpo, &mut ola) {
+                        let mut s = crate::terminal::travar(&conn.escrita);
+                        if enviar(&mut s, &r).is_err() {
                             return;
                         }
                     }
@@ -69,7 +96,12 @@ pub fn atender(ctx: Arc<Contexto>, mut fluxo: UnixStream) {
     }
 }
 
-fn tratar(ctx: &Contexto, corpo: &[u8], ola: &mut bool) -> Option<Resposta> {
+fn tratar(
+    ctx: &Arc<Contexto>,
+    conn: &mut Conexao,
+    corpo: &[u8],
+    ola: &mut bool,
+) -> Option<Resposta> {
     let valor: Value = match serde_json::from_slice(corpo) {
         Ok(v) => v,
         Err(_) => return Some(erro(Value::Null, rpc::PARSE, "json invalido")),
@@ -110,6 +142,9 @@ fn tratar(ctx: &Contexto, corpo: &[u8], ola: &mut bool) -> Option<Resposta> {
     if !*ola {
         return Some(erro(id, rpc::HELLO_NECESSARIO, "hello_necessario"));
     }
+    if pedido.method == "eventos.assinar" {
+        return assinar(ctx, conn, id, &pedido.params);
+    }
     let r = match pedido.method.as_str() {
         "terminal.run" => run(ctx, &pedido.params),
         "terminal.ls" => Ok(ls(ctx)),
@@ -117,7 +152,7 @@ fn tratar(ctx: &Contexto, corpo: &[u8], ola: &mut bool) -> Option<Resposta> {
         "terminal.resize" => resize(ctx, &pedido.params),
         "terminal.send" => send(ctx, &pedido.params),
         "terminal.read" => ler(ctx, &pedido.params),
-        // Attach, detach e eventos sao os PRs 5 e 6.
+        // Attach e detach sao o PR 6.
         _ => Err((rpc::METODO_INEXISTENTE, "metodo inexistente".to_string())),
     };
     Some(match r {
@@ -153,28 +188,49 @@ fn vivo(t: &Terminal) -> Result<(), (i64, String)> {
     }
 }
 
-fn info(t: &Terminal) -> Value {
-    let e = crate::terminal::travar(&t.estado).clone();
-    let mut v = json!({
-        "id": t.nome(),
-        "pid": t.pid,
-        "vivo": e.vivo,
-        "colunas": e.colunas,
-        "linhas": e.linhas,
-    });
-    let o = v.as_object_mut().expect("objeto");
-    if let Some(r) = &t.rotulo {
-        o.insert("rotulo".into(), json!(r));
+/// `eventos.assinar`. Devolve `None` porque a resposta ja foi escrita aqui: o lock da escrita
+/// fica preso do registro do assinante ate a resposta sair, e a thread de eventos so escreve
+/// depois dela.
+fn assinar(ctx: &Arc<Contexto>, conn: &mut Conexao, id: Value, p: &Value) -> Option<Resposta> {
+    #[derive(serde::Deserialize)]
+    struct P {
+        // ponytail: `desde` e aceito e ignorado; o historico fica para a Fase 5 (decisao 8).
+        #[allow(dead_code)]
+        desde: Option<u64>,
+        tipos: Option<Vec<String>>,
     }
-    if let Some(c) = &t.cwd {
-        o.insert("cwd".into(), json!(c));
+    let p: P = match parametros(p) {
+        Ok(p) => p,
+        Err((c, m)) => return Some(erro(id, c, &m)),
+    };
+    if conn.assinante.is_some() {
+        return Some(erro(
+            id,
+            rpc::PARAMS_INVALIDOS,
+            "esta conexao ja assinou os eventos",
+        ));
     }
-    if let Some(c) = e.codigo {
-        o.insert("codigo_saida".into(), json!(c));
+    let mut s = crate::terminal::travar(&conn.escrita);
+    let (a, epoca, seq, terminais) = ctx.bus.assinar(p.tipos);
+    let r = Resposta::ok(
+        id,
+        json!({ "epoca": epoca, "seq": seq, "terminais": terminais }),
+    );
+    if enviar(&mut s, &r).is_err() {
+        drop(s);
+        ctx.bus.remover(&a);
+        return None;
     }
-    // ponytail: `titulo` e `processo` ficam ausentes nesta fase. O binding do emulador nao
-    // expoe o titulo e o processo em primeiro plano chega com os eventos (PR 5).
-    v
+    conn.assinante = Some(a.clone());
+    let (bus, esc) = (ctx.bus.clone(), conn.escrita.clone());
+    if thread::Builder::new()
+        .name("eventos".into())
+        .spawn(move || eventos::servir(bus, a, esc, seq))
+        .is_err()
+    {
+        eprintln!("hrafnd: nao foi possivel criar a thread de eventos");
+    }
+    None
 }
 
 fn run(ctx: &Contexto, p: &Value) -> Res {

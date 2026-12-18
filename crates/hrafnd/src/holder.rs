@@ -1,10 +1,12 @@
 //! Ligacao do daemon com o holder: achar o executavel, subir ou adotar, e a thread que
 //! distribui a saida dos terminais.
 
-use crate::terminal::{self, travar, Msg, Registro};
+use crate::eventos::Barramento;
+use crate::terminal::{self, info, travar, Msg, Registro};
 use hrafn_holder::proto::{
     self, Comando, Decodificador, Evento, InfoTerminal, PedidoSpawn, VERSAO,
 };
+use serde_json::json;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -12,6 +14,9 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
+
+/// De quanto em quanto tempo o daemon pergunta ao holder qual o processo em primeiro plano.
+const INTERVALO_PROCESSO: Duration = Duration::from_secs(1);
 
 const PRAZO_HANDSHAKE: Duration = Duration::from_secs(10);
 const PRAZO_SPAWN: Duration = Duration::from_secs(15);
@@ -32,6 +37,7 @@ pub struct Holder {
     spawn_lock: Mutex<()>,
     pendente: Mutex<Option<Pendente>>,
     pub registro: Arc<Registro>,
+    pub bus: Arc<Barramento>,
 }
 
 /// Onde esta o executavel do holder: `HRAFN_HOLDER`, senao ao lado do `hrafnd`.
@@ -66,7 +72,11 @@ fn ler_quadro_prazo(
 }
 
 /// Conecta ao holder (subindo-o se preciso), faz o HELLO e adota os terminais existentes.
-pub fn conectar(dir: &Path) -> Result<Arc<Holder>, String> {
+pub fn conectar(
+    dir: &Path,
+    registro: Arc<Registro>,
+    bus: Arc<Barramento>,
+) -> Result<Arc<Holder>, String> {
     let sock = hrafn_proto::caminhos::socket_holder(dir);
     let mut fluxo = match UnixStream::connect(&sock) {
         Ok(f) => f,
@@ -116,16 +126,18 @@ pub fn conectar(dir: &Path) -> Result<Arc<Holder>, String> {
     // Adocao: um emulador novo por terminal, alimentado com a cauda a partir do inicio.
     // O ATTACH vem depois de todos registrados, e antes da thread leitora existir; a saida
     // fica no socket ate ela ler.
-    let registro = Arc::new(Registro::default());
     for info in &lista {
         let t = terminal::criar(
-            info.terminal,
-            info.pid,
-            info.colunas,
-            info.linhas,
-            info.vivo,
-            None,
-            None,
+            terminal::Novo {
+                id: info.terminal,
+                pid: info.pid,
+                colunas: info.colunas,
+                linhas: info.linhas,
+                vivo: info.vivo,
+                rotulo: None,
+                cwd: None,
+            },
+            &bus,
         )?;
         registro.inserir(t);
     }
@@ -146,11 +158,17 @@ pub fn conectar(dir: &Path) -> Result<Arc<Holder>, String> {
         spawn_lock: Mutex::new(()),
         pendente: Mutex::new(None),
         registro,
+        bus,
     });
     let h = holder.clone();
     thread::Builder::new()
         .name("holder-leitor".into())
         .spawn(move || h.laco_leitura(fluxo, dec))
+        .map_err(|e| e.to_string())?;
+    let h = holder.clone();
+    thread::Builder::new()
+        .name("holder-processo".into())
+        .spawn(move || h.laco_processo())
         .map_err(|e| e.to_string())?;
     Ok(holder)
 }
@@ -206,6 +224,19 @@ impl Holder {
         crate::encerrar_com_erro();
     }
 
+    /// Thread que, a cada segundo, pede ao holder o grupo em primeiro plano de cada terminal
+    /// vivo. A resposta (`FOREGROUND_IS`) cai em `tratar`.
+    fn laco_processo(&self) {
+        loop {
+            thread::sleep(INTERVALO_PROCESSO);
+            for t in self.registro.todos() {
+                if travar(&t.estado).vivo {
+                    let _ = self.enviar(t.id, &Comando::Foreground);
+                }
+            }
+        }
+    }
+
     fn tratar(&self, q: proto::Quadro) {
         let id = q.terminal;
         let ev = match Evento::de_quadro(&q) {
@@ -224,10 +255,26 @@ impl Holder {
             }
             Evento::Exit { codigo, sinal } => {
                 if let Some(t) = self.registro.obter(id) {
-                    let mut e = travar(&t.estado);
-                    e.vivo = false;
-                    e.codigo = codigo;
-                    e.sinal = sinal;
+                    self.bus.mudar(|| {
+                        let mut e = travar(&t.estado);
+                        // Terminal adotado ja morto: o EXIT repetido so completa o codigo,
+                        // sem evento (ninguem estava assinando quando ele saiu).
+                        let estava_vivo = e.vivo;
+                        e.vivo = false;
+                        e.codigo = codigo;
+                        e.sinal = sinal.clone();
+                        if !estava_vivo {
+                            return None;
+                        }
+                        let mut d = json!({ "terminal": t.nome() });
+                        if let Some(c) = codigo {
+                            d["codigo"] = json!(c);
+                        }
+                        if let Some(x) = sinal {
+                            d["sinal"] = json!(x);
+                        }
+                        Some(("terminal.saiu", d))
+                    });
                 }
             }
             Evento::Spawned { pid } => {
@@ -236,12 +283,28 @@ impl Holder {
                     return;
                 };
                 // Registra antes do ATTACH: o holder so manda saida depois dele.
-                let r = terminal::criar(id, pid, p.colunas, p.linhas, true, p.rotulo, p.cwd)
-                    .and_then(|t| {
-                        self.registro.inserir(t);
-                        self.enviar(id, &Comando::Attach { offset: 0 })
-                    })
-                    .map(|_| (id, pid));
+                let r = terminal::criar(
+                    terminal::Novo {
+                        id,
+                        pid,
+                        colunas: p.colunas,
+                        linhas: p.linhas,
+                        vivo: true,
+                        rotulo: p.rotulo,
+                        cwd: p.cwd,
+                    },
+                    &self.bus,
+                )
+                .and_then(|t| {
+                    // Inserir e publicar sob o lock do barramento: quem assina agora ve
+                    // o terminal no estado ou recebe o evento, nunca os dois.
+                    self.bus.mudar(|| {
+                        self.registro.inserir(t.clone());
+                        Some(("terminal.criado", info(&t)))
+                    });
+                    self.enviar(id, &Comando::Attach { offset: 0 })
+                })
+                .map(|_| (id, pid));
                 let _ = p.resp.send(r);
             }
             Evento::Erro { mensagem } if id == 0 => {
@@ -255,7 +318,37 @@ impl Holder {
                 eprintln!("hrafnd: erro do holder no terminal {id}: {mensagem}");
             }
             // Ignorados depois do handshake.
-            Evento::Welcome { .. } | Evento::Lista(_) | Evento::ForegroundIs { .. } => {}
+            Evento::ForegroundIs { pgid } => {
+                let Some(nome) = pgid.and_then(nome_do_grupo) else {
+                    return;
+                };
+                if let Some(t) = self.registro.obter(id) {
+                    terminal::publicar_campo(
+                        &self.bus,
+                        &t,
+                        "terminal.processo",
+                        "processo",
+                        nome,
+                        |e| &mut e.processo,
+                    );
+                }
+            }
+            Evento::Welcome { .. } | Evento::Lista(_) => {}
         }
     }
+}
+
+/// Nome do processo lider do grupo em primeiro plano.
+#[cfg(target_os = "linux")]
+fn nome_do_grupo(pgid: i32) -> Option<String> {
+    let n = std::fs::read_to_string(format!("/proc/{pgid}/comm")).ok()?;
+    let n = n.trim_end_matches('\n');
+    (!n.is_empty()).then(|| n.to_string())
+}
+
+/// ponytail: fora do Linux nao ha /proc; rodar `ps -o comm= -p <pgid>` a cada segundo por
+/// terminal custa um fork cada vez. O campo `processo` fica ausente ate alguem precisar.
+#[cfg(not(target_os = "linux"))]
+fn nome_do_grupo(_pgid: i32) -> Option<String> {
+    None
 }
