@@ -36,11 +36,12 @@ O trabalho só termina quando a linha de chegada da fase em andamento for cruzad
 
 ## Fases concluídas
 
-### Fase 1: daemon local, protocolo e anexar pela linha de comando (critério de pronto cumprido em 18/12/2026; falta Windows no CI)
+### Fase 1: daemon local, protocolo e anexar pela linha de comando (concluída em 18/12/2026)
 
 - Entregue em 10 PRs (#14 a #22): especificação do protocolo v0 (`docs/protocolo-v0.md`), `hrafn-proto`, repintura da tela (`paint` e `continuation`), holder como processo com cauda de 1 MiB, `hrafnd` (lock, adoção do holder, métodos `terminal.*`, eventos numerados, `terminal.attach` com canais e créditos), `hrafn-client` e a CLI (`run`, `ls`, `send`, `read`, `kill`, `connect`, `attach`).
 - Validado pelo client agent (container sem rede e sem código-fonte, `validacao/rodar.sh`) sobre o artefato do CI do commit `b555e53`: 12 casos PASSOU, 0 FALHOU, incluindo o daemon com attach, `vi` e `htop` repintados pelo snapshot sem lixo e o reinício do daemon (`kill -9`) sem matar o shell.
-- Em aberto: Windows no CI (PR 10 do plano, decisão 5, opção a) e os testes no macOS, que o CI roda sem promessa de suporte.
+- Windows (PR 10, decisão 5, opção a): o job de CI compila e testa `hrafn-proto` e `hrafn-holder` (não obrigatório). `hrafn-emu` ainda não compila no runner Windows: o Zig 0.16 compila o simdutf do libghostty-vt contra o STL do MSVC do runner (VS 18), que exige Clang 22 (erro STL1000). Pendente para a Fase 2 ou quando o Zig tiver Clang 22. Named pipes e ConPTY ficam para depois.
+- macOS: o job roda build e teste sem promessa de suporte; passou no PR 24.
 
 ### Fase 0: emulador e PTY fora de qualquer janela (concluída em 17/12/2026)
 

@@ -1,6 +1,6 @@
 # Plano da Fase 1: daemon local, protocolo e anexar pela linha de comando
 
-**Estado em 18/12/2026:** PRs 0 a 9 concluídos e mesclados; o critério de pronto foi demonstrado pelo client agent sobre o artefato do CI do commit `b555e53` (12 casos PASSOU, 0 FALHOU, incluindo `vi`, `htop` e `kill -9` do daemon). Falta o PR 10 (Windows no CI, opção (a) da decisão 5). O texto abaixo é o plano original e não foi reescrito.
+**Estado em 18/12/2026:** PRs 0 a 9 concluídos e mesclados; o critério de pronto foi demonstrado pelo client agent sobre o artefato do CI do commit `b555e53` (12 casos PASSOU, 0 FALHOU, incluindo `vi`, `htop` e `kill -9` do daemon). O PR 10 (Windows no CI, opção (a) da decisão 5) entrou pela metade: `hrafn-proto` e `hrafn-holder` compilam e testam no Windows; `hrafn-emu` não compila lá por causa do STL do MSVC contra o Zig 0.16 (ver `GOAL.md`). O texto abaixo é o plano original e não foi reescrito.
 
 Dec 17, 2026. Só documento: nenhum código da Fase 1 foi escrito. Referência somente leitura: `herdr-core` no commit `0a7e36a` (Apache 2.0). Todos os caminhos `arquivo:linha` abaixo são relativos a `crates/herdr-core/src/` desse repositório, e os 74 números de linha citados foram conferidos um a um contra o código em 17/12.
 
