@@ -382,21 +382,18 @@ fn sigterm_remove_o_socket_e_preserva_o_shell() {
 
 #[test]
 fn consulta_do_terminal_nao_e_respondida_pelo_daemon() {
-    // Decisao 2: so o cliente responde as consultas (DA1 aqui). Se o daemon escrevesse a
-    // resposta de volta no PTY, o `cat -v` abaixo a mostraria como "^[[?...c".
+    // Decisao 2: so o cliente responde as consultas (DA1 aqui). O bash espera ate 1 s por um
+    // caractere de entrada depois da consulta: se o daemon escrevesse a resposta de volta no
+    // PTY, `read` o receberia e o tamanho abaixo seria 1.
     let amb = Ambiente::novo();
     let _d = amb.subir();
     let mut c = conectar(&amb.dir);
     c.hello();
-    let t = c.run(json!({"comando": ["sh", "-c",
-        "printf '\\033[c'; sleep 0.3; timeout 1 cat -v; echo FIM_$((1+1))"]}));
+    let t = c.run(json!({"comando": ["bash", "-c",
+        "printf '\\033[c'; read -t 1 -n 1 r; echo \"R=${#r}\"; echo FIM_$((1+1))"]}));
     let tela = c.esperar_texto(&t, "FIM_2", PRAZO);
     assert!(
-        !tela.contains("[?"),
-        "o daemon respondeu a consulta: {tela}"
-    );
-    assert!(
-        !tela.contains("^["),
+        tela.contains("R=0"),
         "o daemon respondeu a consulta: {tela}"
     );
 }
