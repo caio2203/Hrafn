@@ -161,6 +161,10 @@ fn rodar_bash(c: &mut Cliente, script: &str, colunas: u16) -> String {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "o PTY do macOS acrescenta \\r em saida grande e o teste confere o total exato de bytes; nao da para validar sem um Mac"
+)]
 fn reinicio_no_meio_de_saida_grande_mantem_a_cauda_inteira() {
     const N: u64 = 60_000;
     // Linha: "L%07d " (9) + 61 'x' = 70 colunas, mais \r\n do PTY = 72 bytes.
@@ -345,6 +349,10 @@ fn rodar_variante(v: &Variante) {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "o PTY do macOS acrescenta \\r em saida grande e o teste posiciona o corte da cauda por contagem exata de bytes; nao da para validar sem um Mac"
+)]
 fn cauda_cortada_no_meio_de_osc_longo_nao_deixa_lixo() {
     rodar_variante(&Variante {
         nome: "OSC",
@@ -360,6 +368,10 @@ fn cauda_cortada_no_meio_de_osc_longo_nao_deixa_lixo() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "o PTY do macOS acrescenta \\r em saida grande e o teste posiciona o corte da cauda por contagem exata de bytes; nao da para validar sem um Mac"
+)]
 fn cauda_cortada_no_meio_de_csi_com_muitos_parametros_nao_deixa_lixo() {
     rodar_variante(&Variante {
         nome: "CSI",
@@ -375,6 +387,10 @@ fn cauda_cortada_no_meio_de_csi_com_muitos_parametros_nao_deixa_lixo() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "o PTY do macOS acrescenta \\r em saida grande e o teste posiciona o corte da cauda por contagem exata de bytes; nao da para validar sem um Mac"
+)]
 fn cauda_cortada_no_meio_de_utf8_multibyte_nao_deixa_lixo() {
     rodar_variante(&Variante {
         nome: "UTF8",

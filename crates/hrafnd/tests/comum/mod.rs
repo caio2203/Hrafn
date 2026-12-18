@@ -365,7 +365,7 @@ impl Cliente {
     pub fn ler_quadro_prazo(&mut self, prazo: Duration) -> Lido {
         use std::io::Read;
         let mut buf = [0u8; 65536];
-        self.fluxo.set_read_timeout(Some(prazo)).unwrap();
+        let _ = self.fluxo.set_read_timeout(Some(prazo));
         let r = loop {
             match self.dec.proximo() {
                 Ok(Some(q)) => break Lido::Quadro(q),
@@ -396,9 +396,9 @@ impl Cliente {
                 Err(e) => panic!("erro lendo do hrafnd: {e}"),
             }
         };
-        self.fluxo
-            .set_read_timeout(Some(Duration::from_secs(20)))
-            .unwrap();
+        // No macOS, ajustar opcao de um socket cujo par ja fechou da EINVAL; nesse caso a
+        // conexao acabou e o prazo ja nao importa.
+        let _ = self.fluxo.set_read_timeout(Some(Duration::from_secs(20)));
         r
     }
 
