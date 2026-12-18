@@ -48,3 +48,13 @@ pub trait Repintura {
     /// refazer a tela depois de reiniciar o daemon com uma cauda cortada no meio de um escape.
     fn continuacao(&self) -> Result<Vec<u8>, ErroEmu>;
 }
+
+/// Capacidade extra, fora da trait [`Emulador`]: o que o programa informou sobre si pelo
+/// terminal (titulo por OSC 0 e 2, diretorio por OSC 7).
+pub trait Metadados {
+    /// Titulo atual; `None` se o programa nunca definiu um (ou o limpou).
+    fn titulo(&self) -> Option<String>;
+
+    /// Ultimo diretorio informado por OSC 7, ja como caminho (sem `file://` nem host).
+    fn cwd_reportado(&self) -> Option<String>;
+}
