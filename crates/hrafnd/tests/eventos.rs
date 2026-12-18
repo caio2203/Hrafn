@@ -192,6 +192,10 @@ fn titulo_e_cwd_pelo_programa_so_quando_mudam() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "o nome do processo em primeiro plano so existe no Linux (/proc)"
+)]
 fn processo_em_primeiro_plano_muda() {
     let amb = Ambiente::novo();
     let _d = amb.subir();
