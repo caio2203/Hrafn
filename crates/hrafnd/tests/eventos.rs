@@ -70,7 +70,7 @@ fn estado_da_resposta_e_eventos_seguintes_nao_deixam_buraco_nem_repeticao() {
     // Terminais de iteracoes anteriores continuam listados (mortos).
     let mut conhecidos: BTreeSet<String> = BTreeSet::new();
 
-    for rodada in 0..12 {
+    for rodada in 0..30u64 {
         let dir2 = dir.clone();
         let criador = std::thread::spawn(move || {
             let mut c = conectar(&dir2);
@@ -82,7 +82,7 @@ fn estado_da_resposta_e_eventos_seguintes_nao_deixam_buraco_nem_repeticao() {
             ids
         });
         // Assina em um ponto variavel da criacao.
-        std::thread::sleep(Duration::from_millis(10 * (rodada % 5)));
+        std::thread::sleep(Duration::from_micros((rodada * 1300) % 25_000));
         let mut c = conectar(&amb.dir);
         c.hello();
         let r = c.assinar(json!({}));
@@ -140,7 +140,7 @@ fn estado_da_resposta_e_eventos_seguintes_nao_deixam_buraco_nem_repeticao() {
             }
         }
     }
-    assert_eq!(conhecidos.len(), 72);
+    assert_eq!(conhecidos.len(), 180);
 }
 
 #[test]
