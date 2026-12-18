@@ -323,7 +323,12 @@ fn lider_observadores_e_promocao() {
         -32007
     );
     b.enviar_dados(cb, b"\n");
+    let fim = Instant::now() + PRAZO;
     while contar(&a.ler_texto(&t), "30 100") < 2 {
+        assert!(
+            Instant::now() < fim,
+            "a segunda resposta do stty nao chegou"
+        );
         std::thread::sleep(Duration::from_millis(50));
     }
     assert!(!a.ler_texto(&t).contains("10 40"));
