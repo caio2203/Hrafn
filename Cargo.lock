@@ -111,9 +111,10 @@ dependencies = [
 name = "hrafn-client"
 version = "0.0.0"
 dependencies = [
- "hrafn-emu",
- "hrafn-lua",
  "hrafn-proto",
+ "libc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
