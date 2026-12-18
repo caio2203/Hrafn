@@ -55,6 +55,17 @@ Adaptado do herdr-core (commit 0a7e36a): crates/hrafnd/src/anexo.rs reimplementa
 e do `Outbox` com credito de crates/herdr-core/src/wire.rs (fila propria por anexo, credito que repoe a janela, lider e
 observadores), so com threads e `std`, com fila limitada que e trocada por um snapshot novo. Nenhum codigo foi copiado.
 
+Adaptado do herdr-core (commit 0a7e36a): crates/hrafn/src/teclas.rs traz, com adaptacoes, `find_detach` e
+`incomplete_tail` de crates/herdr-core/src/attach.rs (renomeadas `achar_desanexar` e `cauda_incompleta`) e o
+parser da tecla de desanexar de `Config::detach_key` (config.rs), mais uma versao menor do `RESET`. Alteracoes:
+nomes e comentarios em portugues, parser sem o tipo de erro RPC e sem as teclas que o terminal confunde com
+Enter, Tab e Esc, `RESET` sem as consultas de cor e sem parte da lista de modos. Nao foram trazidos `ASK_DISPLAY`
+nem `take_replies`.
+
+Adaptado do herdr-core (commit 0a7e36a): crates/hrafn/src/attach.rs reimplementa o desenho de `run` em
+crates/herdr-core/src/attach.rs (modo raw, entrada para o canal, saida para o terminal, tecla de desanexar,
+reset ao sair), sem consultas ao terminal de fora e sem foco, so com threads e `std`. Nenhum codigo foi copiado.
+
 --------------------------------------------------------------------------------
 Ghostty / libghostty-vt (https://github.com/ghostty-org/ghostty), MIT License
 --------------------------------------------------------------------------------

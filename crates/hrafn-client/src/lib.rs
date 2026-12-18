@@ -20,3 +20,12 @@ pub use conexao::{
     Cliente, Configuracao, ErroConexao, InfoTerminal, Leitura, OpcoesRun, CONEXAO_PERDIDA,
 };
 pub use subir::abrir_socket;
+
+/// O erro JSON-RPC e os codigos da v0, reexportados para quem so depende do cliente (a CLI).
+pub use hrafn_proto::rpc::ErroRpc;
+pub mod codigos {
+    pub use hrafn_proto::rpc::{
+        CANAL_INEXISTENTE, HELLO_NECESSARIO, NAO_E_LIDER, PARAMS_INVALIDOS, SEM_RECURSO,
+        TERMINAL_ENCERRADO, TERMINAL_INEXISTENTE, VERSAO_NAO_SUPORTADA,
+    };
+}

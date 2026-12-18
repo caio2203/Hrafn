@@ -105,6 +105,9 @@ name = "hrafn"
 version = "0.0.0"
 dependencies = [
  "hrafn-client",
+ "libc",
+ "portable-pty",
+ "serde_json",
 ]
 
 [[package]]
