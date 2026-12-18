@@ -1,0 +1,261 @@
+//! Ligacao do daemon com o holder: achar o executavel, subir ou adotar, e a thread que
+//! distribui a saida dos terminais.
+
+use crate::terminal::{self, travar, Msg, Registro};
+use hrafn_holder::proto::{
+    self, Comando, Decodificador, Evento, InfoTerminal, PedidoSpawn, VERSAO,
+};
+use std::io::{Read, Write};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+const PRAZO_HANDSHAKE: Duration = Duration::from_secs(10);
+const PRAZO_SPAWN: Duration = Duration::from_secs(15);
+
+/// Dados que o daemon guarda de um `terminal.run` ate o holder responder com o id.
+struct Pendente {
+    colunas: u16,
+    linhas: u16,
+    rotulo: Option<String>,
+    cwd: Option<String>,
+    resp: Sender<Result<(u32, u32), String>>,
+}
+
+pub struct Holder {
+    escrita: Mutex<UnixStream>,
+    /// Serializa `terminal.run`: so um SPAWN em voo por vez, porque o SPAWNED nao carrega
+    /// o pedido de volta.
+    spawn_lock: Mutex<()>,
+    pendente: Mutex<Option<Pendente>>,
+    pub registro: Arc<Registro>,
+}
+
+/// Onde esta o executavel do holder: `HRAFN_HOLDER`, senao ao lado do `hrafnd`.
+pub fn achar_executavel() -> Result<PathBuf, String> {
+    if let Some(v) = std::env::var_os("HRAFN_HOLDER").filter(|v| !v.is_empty()) {
+        return Ok(PathBuf::from(v));
+    }
+    let atual = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
+    let ao_lado = atual
+        .parent()
+        .map(|d| d.join("hrafn-holder"))
+        .ok_or("o executavel do hrafnd nao tem diretorio pai")?;
+    if ao_lado.exists() {
+        Ok(ao_lado)
+    } else {
+        Err(format!(
+            "nao encontrei o hrafn-holder em {} (defina HRAFN_HOLDER)",
+            ao_lado.display()
+        ))
+    }
+}
+
+fn ler_quadro_prazo(
+    fluxo: &mut UnixStream,
+    dec: &mut Decodificador,
+) -> Result<proto::Quadro, String> {
+    match hrafn_holder::servidor::ler_quadro(fluxo, dec) {
+        Ok(Some(q)) => Ok(q),
+        Ok(None) => Err("o holder fechou a conexao".into()),
+        Err(e) => Err(format!("erro lendo do holder: {e}")),
+    }
+}
+
+/// Conecta ao holder (subindo-o se preciso), faz o HELLO e adota os terminais existentes.
+pub fn conectar(dir: &Path) -> Result<Arc<Holder>, String> {
+    let sock = hrafn_proto::caminhos::socket_holder(dir);
+    let mut fluxo = match UnixStream::connect(&sock) {
+        Ok(f) => f,
+        Err(_) => {
+            let exe = achar_executavel()?;
+            hrafn_holder::destacar::spawn_detached(&exe, &sock)
+                .map_err(|e| format!("nao foi possivel subir o holder {}: {e}", exe.display()))?;
+            UnixStream::connect(&sock)
+                .map_err(|e| format!("holder subiu mas nao aceita conexao: {e}"))?
+        }
+    };
+    fluxo
+        .set_read_timeout(Some(PRAZO_HANDSHAKE))
+        .map_err(|e| e.to_string())?;
+    let mut dec = Decodificador::default();
+    fluxo
+        .write_all(&Comando::Hello { versao: VERSAO }.codificar(0))
+        .map_err(|e| format!("erro falando com o holder: {e}"))?;
+    let q = ler_quadro_prazo(&mut fluxo, &mut dec)?;
+    match Evento::de_quadro(&q) {
+        Ok(Evento::Welcome { versao, .. }) if versao == VERSAO => {}
+        Ok(Evento::Welcome { versao, .. }) => {
+            return Err(format!(
+                "versao do holder ({versao}) diferente da do daemon ({VERSAO}); o holder segue vivo, nada foi encerrado"
+            ))
+        }
+        Ok(Evento::Erro { mensagem }) => {
+            return Err(format!("o holder recusou o HELLO: {mensagem}"))
+        }
+        other => return Err(format!("resposta inesperada ao HELLO: {other:?}")),
+    }
+
+    fluxo
+        .write_all(&Comando::List.codificar(0))
+        .map_err(|e| format!("erro falando com o holder: {e}"))?;
+    let lista: Vec<InfoTerminal> = loop {
+        let q = ler_quadro_prazo(&mut fluxo, &mut dec)?;
+        match Evento::de_quadro(&q) {
+            Ok(Evento::Lista(l)) => break l,
+            Ok(Evento::Erro { mensagem }) => {
+                return Err(format!("o holder recusou LIST: {mensagem}"))
+            }
+            _ => {}
+        }
+    };
+
+    // Adocao: um emulador novo por terminal, alimentado com a cauda a partir do inicio.
+    // O ATTACH vem depois de todos registrados, e antes da thread leitora existir; a saida
+    // fica no socket ate ela ler.
+    let registro = Arc::new(Registro::default());
+    for info in &lista {
+        let t = terminal::criar(
+            info.terminal,
+            info.pid,
+            info.colunas,
+            info.linhas,
+            info.vivo,
+            None,
+            None,
+        )?;
+        registro.inserir(t);
+    }
+    for info in &lista {
+        fluxo
+            .write_all(
+                &Comando::Attach {
+                    offset: info.inicio,
+                }
+                .codificar(info.terminal),
+            )
+            .map_err(|e| format!("erro falando com o holder: {e}"))?;
+    }
+    fluxo.set_read_timeout(None).map_err(|e| e.to_string())?;
+
+    let holder = Arc::new(Holder {
+        escrita: Mutex::new(fluxo.try_clone().map_err(|e| e.to_string())?),
+        spawn_lock: Mutex::new(()),
+        pendente: Mutex::new(None),
+        registro,
+    });
+    let h = holder.clone();
+    thread::Builder::new()
+        .name("holder-leitor".into())
+        .spawn(move || h.laco_leitura(fluxo, dec))
+        .map_err(|e| e.to_string())?;
+    Ok(holder)
+}
+
+impl Holder {
+    /// Escreve um comando no holder. O lock existe so para serializar as escritas.
+    pub fn enviar(&self, id: u32, cmd: &Comando) -> Result<(), String> {
+        travar(&self.escrita)
+            .write_all(&cmd.codificar(id))
+            .map_err(|e| format!("erro falando com o holder: {e}"))
+    }
+
+    /// Pede um terminal novo e espera o holder responder. Devolve `(id, pid)`.
+    pub fn spawn(&self, p: PedidoSpawn, rotulo: Option<String>) -> Result<(u32, u32), String> {
+        let _um_por_vez = travar(&self.spawn_lock);
+        let (tx, rx) = channel();
+        *travar(&self.pendente) = Some(Pendente {
+            colunas: p.colunas,
+            linhas: p.linhas,
+            rotulo,
+            cwd: p.cwd.clone(),
+            resp: tx,
+        });
+        if let Err(e) = self.enviar(0, &Comando::Spawn(p)) {
+            *travar(&self.pendente) = None;
+            return Err(e);
+        }
+        let r = rx.recv_timeout(PRAZO_SPAWN);
+        *travar(&self.pendente) = None;
+        r.map_err(|_| "o holder nao respondeu ao SPAWN".to_string())?
+    }
+
+    /// Thread leitora: distribui OUTPUT e EXIT. Se a conexao cai, o daemon encerra.
+    fn laco_leitura(&self, mut fluxo: UnixStream, mut dec: Decodificador) {
+        let mut buf = vec![0u8; 64 * 1024];
+        let motivo = 'fora: loop {
+            loop {
+                match dec.proximo() {
+                    Ok(Some(q)) => self.tratar(q),
+                    Ok(None) => break,
+                    Err(e) => break 'fora format!("quadro invalido do holder: {e}"),
+                }
+            }
+            match fluxo.read(&mut buf) {
+                Ok(0) => break "o holder fechou a conexao".to_string(),
+                Ok(n) => dec.empurrar(&buf[..n]),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => break format!("erro lendo do holder: {e}"),
+            }
+        };
+        // A reconexao automatica fica para depois: registra e encerra.
+        eprintln!("hrafnd: conexao com o holder perdida: {motivo}");
+        crate::encerrar_com_erro();
+    }
+
+    fn tratar(&self, q: proto::Quadro) {
+        let id = q.terminal;
+        let ev = match Evento::de_quadro(&q) {
+            Ok(e) => e,
+            Err(e) => {
+                eprintln!("hrafnd: evento invalido do holder (tipo {}): {e}", q.tipo);
+                return;
+            }
+        };
+        match ev {
+            Evento::Output { offset, dados } => {
+                if let Some(t) = self.registro.obter(id) {
+                    travar(&t.estado).recebido = offset + dados.len() as u64;
+                    let _ = t.emu.send(Msg::Bytes(offset, dados));
+                }
+            }
+            Evento::Exit { codigo, sinal } => {
+                if let Some(t) = self.registro.obter(id) {
+                    let mut e = travar(&t.estado);
+                    e.vivo = false;
+                    e.codigo = codigo;
+                    e.sinal = sinal;
+                }
+            }
+            Evento::Spawned { pid } => {
+                let Some(p) = travar(&self.pendente).take() else {
+                    eprintln!("hrafnd: SPAWNED sem pedido pendente (terminal {id})");
+                    return;
+                };
+                // Registra antes do ATTACH: o holder so manda saida depois dele.
+                let r = terminal::criar(id, pid, p.colunas, p.linhas, true, p.rotulo, p.cwd)
+                    .and_then(|t| {
+                        self.registro.inserir(t);
+                        self.enviar(id, &Comando::Attach { offset: 0 })
+                    })
+                    .map(|_| (id, pid));
+                let _ = p.resp.send(r);
+            }
+            Evento::Erro { mensagem } if id == 0 => {
+                if let Some(p) = travar(&self.pendente).take() {
+                    let _ = p.resp.send(Err(mensagem));
+                } else {
+                    eprintln!("hrafnd: erro do holder: {mensagem}");
+                }
+            }
+            Evento::Erro { mensagem } => {
+                eprintln!("hrafnd: erro do holder no terminal {id}: {mensagem}");
+            }
+            // Ignorados depois do handshake.
+            Evento::Welcome { .. } | Evento::Lista(_) | Evento::ForegroundIs { .. } => {}
+        }
+    }
+}

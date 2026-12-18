@@ -43,6 +43,10 @@ Adaptado do herdr-core (commit 0a7e36a): crates/hrafn-holder/src/destacar.rs e `
 em servidor.rs partem de `spawn_detached` e `raise_nofile_limit` de crates/herdr-core/src/platform/unix.rs.
 Alteracoes: sem log em arquivo nem limpeza de ambiente, devolve o processo filho e espera o socket abrir.
 
+Adaptado do herdr-core (commit 0a7e36a): crates/hrafnd reimplementa o desenho de crates/herdr-core/src/server.rs,
+runtime.rs, runtime/holders.rs e terminais (lock por diretorio, adocao do holder apos reinicio, registro de
+terminais e um emulador por terminal), so com threads e `std`, sem tokio. Nenhum codigo foi copiado.
+
 --------------------------------------------------------------------------------
 Ghostty / libghostty-vt (https://github.com/ghostty-org/ghostty), MIT License
 --------------------------------------------------------------------------------
